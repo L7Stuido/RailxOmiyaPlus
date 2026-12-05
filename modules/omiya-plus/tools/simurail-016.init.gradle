@@ -1,0 +1,14 @@
+gradle.afterProject { p, state ->
+    if (p.path != ':omiya-plus') return
+    def checks = p.sourceSets.create('simurailChecks') {
+        java.srcDir(p.file('tools/simurail-016-runtime'))
+        resources.srcDir(p.file('tools/track-bench-resources'))
+        compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+    }
+    p.dependencies.add(checks.compileOnlyConfigurationName,p.files(p.property('omiyaSimurailJar'),p.property('omiyaSableJar'),p.property('omiyaSableCompanionJar')))
+    p.tasks.register('simurailChecksJar', Jar) {
+        archiveFileName = 'rop-simurail-checks.jar'
+        destinationDirectory = p.layout.buildDirectory.dir('simurail-checks')
+        from checks.output
+    }
+}

@@ -27,7 +27,7 @@ public abstract class SimurailSlipCacheMixin {
         if(next==omiya$layout)return;omiya$layout=next;
         for(var curve:new java.util.ArrayList<>(curveToChunk.keySet()))addCurve(curve);
     }
-    // Simurail 1023 samples both segment ends into reused vectors. Require
+    // Simurail 0.1.6 samples both segment ends into reused vectors. Require
     // both call sites: an upstream change must not silently break the cache.
     @WrapOperation(method="addCurve",at=@At(value="INVOKE",target="Lcom/crystaelix/simurail/api/math/CubicBezier3dc;position(DLorg/joml/Vector3d;)Lorg/joml/Vector3d;"),require=2,allow=2)
     private Vector3d omiya$boundsVector(@Coerce Object controls,double t,Vector3d dest,Operation<Vector3d> original,BezierConnection curve){

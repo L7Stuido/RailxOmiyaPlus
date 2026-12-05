@@ -32,7 +32,7 @@ public final class OmiyaPlusMixinPlugin implements IMixinConfigPlugin {
 		if (mixinClassName.contains(".mixin.lod.")) return LoadingModList.get().getModFileById("copycats") != null
 			&& LoadingModList.get().getModFileById("distanthorizons") != null;
 		if (mixinClassName.endsWith(".AdvancedRollerCopycatMixin")) return LoadingModList.get().getModFileById("copycats") != null;
-		if (mixinClassName.contains(".turnout.Simurail")) return LoadingModList.get().getModFileById("simurail") != null;
+		if (mixinClassName.contains(".turnout.Simurail")) return hasVersion("simurail", "0.1.6+mc1.21.1");
 		if (!SNR_HIGHLIGHTER_MIXIN.equals(mixinClassName) && !mixinClassName.contains(".mixin.turnout.Snr")) return true;
 		return LoadingModList.get().getModFileById("railways") != null;
 	}

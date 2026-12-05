@@ -15,6 +15,8 @@ RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It a
 
 Use Minecraft **1.21.1**, Java **21**, NeoForge **21.1**, Create **6.0.10** and the official **RailX 0.2.0 build18**. Install the matching add-on JAR on the client and server alongside the dependencies required by RailX and Create.
 
+Simurail is optional. The [.43 test release](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.43) supports **Simurail 0.1.6+mc1.21.1** and was tested with OmiyaSimurailPlus 1.0.33-1205. For Simurail 0.1.0, use [.42](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.42).
+
 ## Build
 
 Place the official RailX JAR at `libs/railx-0.2.0-build.18.jar`, then run the Gradle wrapper from the repository root.

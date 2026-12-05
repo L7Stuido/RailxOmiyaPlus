@@ -15,6 +15,8 @@ RailxOmiyaPlus 是 Minecraft Java 版机械动力（Create）与 RailX 的铁路
 
 使用 Minecraft **1.21.1**、Java **21**、NeoForge **21.1**、Create **6.0.10** 和官方 **RailX 0.2.0 build18**。客户端和服务端安装相同版本的附属 JAR，并安装 RailX 与 Create 对应的依赖。
 
+Simurail 是可选依赖。[.43 测试版](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.43) 支持 **Simurail 0.1.6+mc1.21.1**，已与 OmiyaSimurailPlus 1.0.33-1205 联调。使用 Simurail 0.1.0 的实例请使用 [.42](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.42)。[测试记录](modules/omiya-plus/docs/SIMURAIL-v43.md)
+
 ## 从源码构建
 
 将官方 RailX JAR 放到仓库的 `libs/railx-0.2.0-build.18.jar`。在 Windows 上从仓库根目录运行：
