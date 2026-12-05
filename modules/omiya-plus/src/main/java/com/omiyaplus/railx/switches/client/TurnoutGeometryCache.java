@@ -9,7 +9,7 @@ import java.util.zip.*;
 
 /** Worker-owned, content-addressed component cache. No worlds, graph edges or animations are retained. */
 final class TurnoutGeometryCache {
-    static final int VERSION=19, MAX_ENTRY=48*1024*1024;
+    static final int VERSION=20, MAX_ENTRY=48*1024*1024;
     static final long MEMORY_LIMIT=64L*1024*1024, DISK_LIMIT=256L*1024*1024;
     private final LinkedHashMap<String,byte[]> memory=new LinkedHashMap<>(16,.75f,true);
     private final Path directory;
@@ -79,6 +79,10 @@ final class TurnoutGeometryCache {
                 if(key!=null&&result.rejected==0)try{put(key,encode(result,part));}catch(IOException|RuntimeException e){invalid++;}
             }
             if(key!=null && result.rejected==0)index(context,key,result.bindings);
+            var sections = new TurnoutSection.Builder();
+            for(var block:result.scene.staticParts) sections.add(block.mesh(),0,block.detail());
+            for(var binding:result.bindings) sections.add(binding.details,0,TurnoutSection.Detail.STRUCTURE);
+            result.scene.sections.addAll(sections.finish());
             merge(combined,result.scene);combined.components.add(result);ready.addAll(result.bindings);rejected+=result.rejected;
         }
         return new Result(combined,List.copyOf(ready),rejected);
@@ -93,6 +97,7 @@ final class TurnoutGeometryCache {
     }
     static void merge(TurnoutScene into,TurnoutScene from){
         into.guardRows.addAll(from.guardRows);into.blocks.putAll(from.blocks);into.flexi.addAll(from.flexi);into.curves.putAll(from.curves);into.staticParts.addAll(from.staticParts);into.movingParts.addAll(from.movingParts);
+        into.sections.addAll(from.sections);
         into.frogs+=from.frogs;into.diamonds+=from.diamonds;into.attachments+=from.attachments;into.sleepers+=from.sleepers;
     }
     static String key(TurnoutScene.Prepared p,String context)throws IOException{
@@ -139,7 +144,7 @@ final class TurnoutGeometryCache {
                 out.writeInt(source.quads().size());for(var q:source.quads()){var filtered=entry.getValue().filter(List.of(q),null);out.writeInt(filtered.size());for(var kept:filtered)codec.quad(out,kept);}}
             out.writeInt(s.flexi.size());for(var pos:s.flexi)out.writeLong(pos.asLong());
             out.writeInt(s.curves.size());for(var entry:s.curves.entrySet()){out.writeLong(entry.getKey().owner().asLong());out.writeLong(entry.getKey().other().asLong());var m=entry.getValue();bits(out,m.hidden()[0]);bits(out,m.hidden()[1]);bits(out,m.ties());}
-            out.writeInt(s.staticParts.size());for(var part:s.staticParts){GeometryCodec.box(out,part.bounds());part.mesh().write(out,codec);}
+            out.writeInt(s.staticParts.size());for(var part:s.staticParts){GeometryCodec.box(out,part.bounds());out.writeByte(part.detail().ordinal());part.mesh().write(out,codec);}
             out.writeInt(s.movingParts.size());for(var part:s.movingParts){GeometryCodec.box(out,part.bounds());part.first().write(out,codec);part.second().write(out,codec);
                 out.writeInt(part.swingPoses().size());for(var pose:part.swingPoses())pose.write(out,codec);out.writeInt(part.controls().size());
                 for(var control:part.controls()){out.writeUTF(control.owner().id);out.writeInt(control.branch());out.writeBoolean(control.first());}}
@@ -162,7 +167,14 @@ final class TurnoutGeometryCache {
             int flexi=GeometryCodec.count(in,100000);for(int i=0;i<flexi;i++)s.flexi.add(BlockPos.of(in.readLong()));
             int curves=GeometryCodec.count(in,100000);for(int i=0;i<curves;i++){var key=new TurnoutBinding.CurveKey(BlockPos.of(in.readLong()),BlockPos.of(in.readLong()));var source=p.curves.get(key);if(source==null)throw new IOException("Curve changed");
                 s.curves.put(key,new TurnoutBinding.CurveMask(source.source().curve(),new BitSet[]{bits(in),bits(in)},source.source().owner(),bits(in)));}
-            int parts=GeometryCodec.count(in,100000);for(int i=0;i<parts;i++){var box=GeometryCodec.box(in);var mesh=new BladeMesh();mesh.read(in,codec);s.staticParts.add(new TurnoutScene.StaticPart(box,mesh));}
+            int parts=GeometryCodec.count(in,100000);
+            for(int i=0;i<parts;i++){
+                var box=GeometryCodec.box(in);
+                int kind=in.readUnsignedByte();
+                if(kind>=TurnoutSection.Detail.values().length)throw new IOException("Unknown turnout detail");
+                var mesh=new BladeMesh();mesh.read(in,codec);
+                s.staticParts.add(new TurnoutScene.StaticPart(box,mesh,TurnoutSection.Detail.values()[kind]));
+            }
             int moving=GeometryCodec.count(in,4096);for(int i=0;i<moving;i++){var box=GeometryCodec.box(in);var a=new BladeMesh();var b=new BladeMesh();a.read(in,codec);b.read(in,codec);List<BladeMesh> poses=new ArrayList<>();
                 int count=GeometryCodec.count(in,17);for(int j=0;j<count;j++){var mesh=new BladeMesh();mesh.read(in,codec);poses.add(mesh);}List<MovableFrog.Control> controls=new ArrayList<>();count=GeometryCodec.count(in,4096);
                 for(int j=0;j<count;j++){var owner=bindings.get(in.readUTF());if(owner==null)throw new IOException("Unknown animation owner");controls.add(new MovableFrog.Control(owner,GeometryCodec.count(in,1),in.readBoolean()));}

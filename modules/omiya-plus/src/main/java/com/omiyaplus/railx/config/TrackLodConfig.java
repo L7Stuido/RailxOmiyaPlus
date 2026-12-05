@@ -11,7 +11,8 @@ public final class TrackLodConfig {
         var builder = new ModConfigSpec.Builder();
         ENABLED = builder.comment("Use simplified distant curve models in both normal and shader rendering.")
             .translation("railxomiyaplus.lod.enabled").define("enabled", true);
-        CULL = builder.comment("Skip back-facing turnout triangles before CPU vertex submission.").translation("railxomiyaplus.lod.cull_turnout_faces").define("cull_turnout_faces", true);
+        CULL = builder.comment("Cull back-facing turnout geometry. Cached sections use GPU face culling.")
+            .translation("railxomiyaplus.lod.cull_turnout_faces").define("cull_turnout_faces", true);
         SLEEPERS = builder.comment("Distance in blocks to simplify sleepers.")
             .translation("railxomiyaplus.lod.sleeper_distance").defineInRange("sleeper_distance", 40, 8, 2048);
         RAILS = builder.comment("Distance in blocks to simplify steel rails.")

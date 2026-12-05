@@ -135,6 +135,7 @@ public final class TurnoutClient {
     }
     private static void ensureLevel(ClientLevel next) {
         if (level == next) return;
+        TurnoutBuffers.clear();
         BladeMesh.clearLightCache();
         WARM.clear(); lastArea=null;
         VISUALS.clear(); FLEXI_VISUALS.clear(); entries.clear();
@@ -390,6 +391,7 @@ public final class TurnoutClient {
             b.animation = PLAYBACK.attach(b.id, b.animation); playbackIds.add(b.id);
         }
         PLAYBACK.retain(playbackIds);
+        TurnoutBuffers.retain(replacement,ready);
         scene = replacement; active = ready;
         playbackSnapshot = null;
         synchronized (VISUALS) { VISUALS.values().forEach(VisualRails::refresh); }
@@ -407,44 +409,52 @@ public final class TurnoutClient {
         var snapshot = TurnoutStateInbox.get();
         boolean targetChanged = snapshot != playbackSnapshot;
         boolean synchronizedDimension = snapshot.dimension().equals(level.dimension().location().toString());
-        int duration = TurnoutConfig.ANIMATION_TICKS.get();
-        var buffer = mc.renderBuffers().bufferSource();
-        var consumer = buffer.getBuffer(TurnoutRenderType.TRACK);
-        var pose = event.getPoseStack().last();
-        Vec3 camera = event.getCamera().getPosition();
-        for (TurnoutBinding binding : active) {
-            // Consume only the authoritative target, on the first frame that can display it.
-            // Process culled owners too: they may control a visible shared movable frog.
-            if (targetChanged && !binding.crossingOnly && synchronizedDimension) {
+        if (targetChanged && synchronizedDimension) {
+            int duration = TurnoutConfig.ANIMATION_TICKS.get();
+            for (var binding : active) {
+                if (binding.crossingOnly) continue;
                 var state = snapshot.states().get(binding.nodeId);
                 binding.conflict = state != null && state.conflict();
-                if (state != null) {
-                    int selected = state.select(binding.firstEdgeId, binding.secondEdgeId);
-                    if (selected >= 0) binding.animation.target(selected, now, duration);
+                if (state == null) continue;
+                int selected = state.select(binding.firstEdgeId,binding.secondEdgeId);
+                if (selected >= 0) binding.animation.target(selected,now,duration);
+            }
+        }
+        try (var frame = new TurnoutBuffers(event,level)) {
+            drawBindings(event,frame,now);
+            scene.sections.forEach(frame::draw);
+            for (var part:scene.movingParts) {
+                if (!event.getFrustum().isVisible(part.bounds())) continue;
+                double progress=part.value(now);
+                boolean stable=progress==0 || progress==1;
+                if (part.swingPoses().isEmpty()) {
+                    frame.pose(part.first(),progress,stable);
+                    frame.pose(part.second(),1-progress,stable);
+                } else {
+                    frame.pose(part.first(),0,true);
+                    int step=Math.clamp((int)Math.round(progress*16),0,16);
+                    frame.pose(part.swingPoses().get(step),0,step==0 || step==16);
                 }
             }
-            if (binding.bounds.distanceToSqr(camera) > 192 * 192 || !event.getFrustum().isVisible(binding.bounds)) continue;
+        }
+        playbackSnapshot = snapshot;
+    }
+
+    private static void drawBindings(RenderLevelStageEvent event,TurnoutBuffers frame,double now) {
+        for (TurnoutBinding binding : active) {
+            if (!event.getFrustum().isVisible(binding.bounds)) continue;
             if (!binding.crossingOnly) {
                 double progress = binding.animation.value(now);
                 if (TurnoutConfig.SHOW_POINT_MACHINES.get()) {
                     if(binding.pointMachines==null) binding.pointMachines=binding.plan.machines().stream()
                         .map(machine->new PointMachine(binding,machine)).toList();
-                    for(var machine:binding.pointMachines)machine.render(level,pose,consumer,camera,progress);
+                    for(var machine:binding.pointMachines)machine.render(frame,progress);
                 }
-                binding.meshes[0].render(level, pose, consumer, camera, binding.paths[0].throwDistance * progress);
-                binding.meshes[1].render(level, pose, consumer, camera, binding.paths[1].throwDistance * (1 - progress));
+                boolean stable = progress==0 || progress==1;
+                frame.pose(binding.meshes[0],binding.paths[0].throwDistance*progress,stable);
+                frame.pose(binding.meshes[1],binding.paths[1].throwDistance*(1-progress),stable);
             }
-            binding.details.render(level, pose, consumer, camera, 0);
         }
-        playbackSnapshot = snapshot;
-        for (var part : scene.staticParts) if (part.bounds().distanceToSqr(camera) <= 192 * 192 && event.getFrustum().isVisible(part.bounds()))
-            part.mesh().render(level, pose, consumer, camera, 0);
-        for(var part:scene.movingParts)if(part.bounds().distanceToSqr(camera)<=192*192&&event.getFrustum().isVisible(part.bounds())){
-            double progress=part.value(now);
-            if(part.swingPoses().isEmpty()){part.first().render(level,pose,consumer,camera,progress);part.second().render(level,pose,consumer,camera,1-progress);}
-            else{part.first().render(level,pose,consumer,camera,0);part.swingPoses().get(Math.clamp((int)Math.round(progress*16),0,16)).render(level,pose,consumer,camera,0);}
-        }
-        buffer.endBatch(TurnoutRenderType.TRACK);
     }
     public static void registerVisual(Object owner, BezierConnection curve, List<TransformedInstance> left, List<TransformedInstance> right,List<TransformedInstance> ties) {
         synchronized (VISUALS) {

@@ -15,7 +15,10 @@ import java.util.*;
 public final class TurnoutScene {
     public record GuardRow(String node, long id, boolean closed, List<Vec3> points) {}
     final List<GuardRow> guardRows = new ArrayList<>();
-    public record StaticPart(AABB bounds, BladeMesh mesh) {}
+    public record StaticPart(AABB bounds, BladeMesh mesh, TurnoutSection.Detail detail) {
+        StaticPart(AABB bounds, BladeMesh mesh) { this(bounds, mesh, TurnoutSection.Detail.STRUCTURE); }
+    }
+    final List<TurnoutSection> sections = new ArrayList<>();
     record BlockInput(BlockPos pos, List<BakedQuad> quads, List<Matrix4f> axes, Vec3 center) {}
     record RailInput(int index, int side, Matrix4f transform, List<BakedQuad> quads,
                      Vec3 start, Vec3 end, Vec3 startForward, Vec3 endForward) {}
@@ -242,12 +245,19 @@ public final class TurnoutScene {
         var sleeperPlan=SleeperGeometry.plan(bindings,supported);
         var frog = FrogGeometry.build(bindings, input.materials, input.frogs, input.joinDistance); scene.frogs = frog.crossings();
         // Batch nearby bearers so rendering does not add one draw-list entry per tie.
-        Map<BlockPos,BladeMesh> tieMeshes=new LinkedHashMap<>();Map<BlockPos,AABB> tieBounds=new HashMap<>();
+        record TieBatch(BlockPos cell, TurnoutSection.Detail detail) {}
+        Map<TieBatch,BladeMesh> tieMeshes=new LinkedHashMap<>();Map<BlockPos,AABB> tieBounds=new HashMap<>();
         Map<RailRoute,SleeperGeometry.Template> tieTemplates=new IdentityHashMap<>();
         for(var tie:sleeperPlan.ties){var key=BlockPos.containing(tie.center().x/16,tie.center().y/16,tie.center().z/16);
-            var mesh=tieMeshes.computeIfAbsent(key,k->new BladeMesh());tieTemplates.computeIfAbsent(tie.material(),r->new SleeperGeometry.Template(input.tieMaterials.get(r),r.gaugeHalf)).build(tie,frog.cuts()).forEach(mesh::addStatic);
+            var template=tieTemplates.computeIfAbsent(tie.material(),r->new SleeperGeometry.Template(input.tieMaterials.get(r),r.gaugeHalf));
+            List<List<BladeMesh.Vertex>> body=new ArrayList<>(), seats=new ArrayList<>(), fasteners=new ArrayList<>();
+            template.build(tie,frog.cuts(),body,seats,fasteners);
+            for(var detail:TurnoutSection.Detail.values()){
+                var polygons=switch(detail){case STRUCTURE -> body; case SEAT -> seats; case FASTENER -> fasteners;};
+                if(!polygons.isEmpty())polygons.forEach(tieMeshes.computeIfAbsent(new TieBatch(key,detail),k->new BladeMesh())::addStatic);
+            }
             tieBounds.merge(key,tie.bounds(),AABB::minmax);scene.sleepers++;}
-        tieMeshes.forEach((key,mesh)->scene.staticParts.add(new StaticPart(tieBounds.get(key),mesh)));
+        tieMeshes.forEach((key,mesh)->scene.staticParts.add(new StaticPart(tieBounds.get(key.cell()),mesh,key.detail())));
         scene.diamonds = frog.diamonds(); scene.attachments = frog.attachments();
         for (var binding : bindings) for (var route : binding.routes)
             binding.rules.addAll(BladeWingJoin.rules(route, frog.replacements()));

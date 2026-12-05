@@ -1,4 +1,7 @@
 {
+  "railxomiyaplus.turnout.lod": "道岔细节分级",
+  "railxomiyaplus.turnout.fastener_distance": "道岔立体扣件显示距离（格）",
+  "railxomiyaplus.turnout.seat_distance": "道岔轨座表面显示距离（格）",
   "railxomiyaplus.turnout.opening": "道岔开口",
   "railxomiyaplus.turnout.opening.crossover": "交叉渡线（默认）",
   "railxomiyaplus.turnout.opening.double_slip": "复式交分（内置岔尖）",

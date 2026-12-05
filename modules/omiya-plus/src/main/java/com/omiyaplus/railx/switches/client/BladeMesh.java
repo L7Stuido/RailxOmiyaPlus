@@ -52,6 +52,20 @@ public final class BladeMesh {
 		for(int n=0;n<clipped;n++){double travel=in.readDouble();if(!Double.isFinite(travel)||travel<=0)throw new java.io.IOException("Invalid travel");
 			BladeMesh[] poses=new BladeMesh[9];for(int i=0;i<9;i++){poses[i]=new BladeMesh();poses[i].read(in,codec);}solids.add(new ClippedSolid(poses,travel));}
 	}
+    /** Produces one exact display pose, without touching the immediate renderer's mutable state. */
+    void visitPose(double opening, java.util.function.BiConsumer<Vertex[],Vec3[]> visitor) {
+        for(var solid:solids) solid.at(opening).visitPose(0,visitor);
+        for(var face:faces){
+            Vec3[] points=new Vec3[4];
+            for(int i=0;i<4;i++){
+                var motion=face.motion[i];
+                points[i]=opening==0 || motion.openDirection().lengthSqr()==0 ? motion.closed()
+                    : motion.closed().add(motion.openDirection().scale(opening));
+            }
+            visitor.accept(face.vertices,points);
+        }
+    }
+
 	public void addStatic(List<Vertex> polygon) { addFaces(polygon, null); }
 	/** Geometry diagnostics use the exact vertex motions consumed by render(). */
 	List<List<Vertex>> posed(double opening) {

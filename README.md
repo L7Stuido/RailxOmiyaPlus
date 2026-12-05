@@ -9,7 +9,7 @@ RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It a
 - Adjust track gradient, cant, height and horizontal offsets with the Create wrench.
 - Build turnouts and double slips with moving blades, frogs, guard rails and animated point machines. Ctrl + right-click a turnout endpoint with the wrench to edit its north-up plan.
 - Build platforms along curves. Screen doors support redstone, independently animated leaves, obstruction detection and imported Blockbench models.
-- Adjust ordinary track and sleeper level-of-detail distances for dense yards. Platform rendering includes optional Distant Horizons integration.
+- Set separate LOD distances for ordinary tracks and turnouts. Turnouts cache stationary geometry in GPU vertex buffers and cull it by section. In the turnout client settings, 3D fasteners default to 40 blocks and rail seat overlays to 80 blocks. Platform rendering includes optional Distant Horizons integration.
 
 ## Install
 
@@ -27,4 +27,4 @@ On Windows, run `.\gradlew.bat :omiya-plus:test :omiya-plus:jar`. The output is 
 
 On the tested Chinese Windows installation, Gradle's test worker could not find compiled test classes under a Chinese checkout path with its default encoding. Adding `'-Dorg.gradle.jvmargs=-Dfile.encoding=GBK'` to the PowerShell command allowed the worker to resolve that path.
 
-[Screen-door lighting and turnout benchmarks](modules/omiya-plus/docs/RENDER-v41.md)
+[Turnout renderer benchmarks (.42)](modules/omiya-plus/docs/RENDER-v42.md) · [Screen-door lighting (.41)](modules/omiya-plus/docs/RENDER-v41.md)

@@ -68,6 +68,10 @@ final class TurnoutWarmCache {
         long total=4096L*result.scene().blocks.size();
         for(var b:result.bindings()){total+=4096+b.details.retainedBytes();for(var mesh:b.meshes)total+=mesh.retainedBytes();}
         for(var p:result.scene().staticParts)total+=p.mesh().retainedBytes();
+        for(var section:result.scene().sections){
+            total+=144L*section.faceCount()+40L*section.samples.length;
+            if(section.distant!=section)total+=96L*section.distant.faceCount();
+        }
         for(var p:result.scene().movingParts){total+=p.first().retainedBytes()+p.second().retainedBytes();for(var pose:p.swingPoses())total+=pose.retainedBytes();}
         return total;
     }

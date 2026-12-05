@@ -9,7 +9,7 @@ RailxOmiyaPlus 是 Minecraft Java 版机械动力（Create）与 RailX 的铁路
 - 使用机械动力扳手调整轨道坡度、超高、高度及 X/Z 偏移。
 - 道岔与复式交分支持活动尖轨、辙叉、护轨和转辙机。手持扳手，按住 Ctrl 右击道岔端点即可打开北向平面图，调整护轨两端或转辙机的位置。
 - 屏蔽门支持红石控制、独立门扇动画、防夹和 Blockbench 模型导入。
-- 普通轨道和轨枕可分别设置细节显示距离，站台支持与 Distant Horizons 联动。
+- 普通轨道和道岔可分别设置细节显示距离。道岔使用 VBO 缓存停稳的几何，并按分块进行视锥剔除。在道岔客户端设置里，立体扣件默认显示到 40 格，轨座表面默认显示到 80 格。站台支持与 Distant Horizons 联动。
 
 ## 安装
 
@@ -27,4 +27,4 @@ Linux 或 macOS 使用 `./gradlew`。生成的 JAR 位于 `modules/omiya-plus/bu
 
 在本次测试的中文 Windows 环境下，如果仓库位于中文路径且 Gradle 提示找不到已编译的测试类，可在上述 PowerShell 命令末尾加上 `'-Dorg.gradle.jvmargs=-Dfile.encoding=GBK'`。已用该参数验证中文路径构建。
 
-[屏蔽门采光与道岔性能实测](modules/omiya-plus/docs/RENDER-v41.md)
+[道岔渲染性能实测（.42）](modules/omiya-plus/docs/RENDER-v42.md) · [屏蔽门采光（.41）](modules/omiya-plus/docs/RENDER-v41.md)

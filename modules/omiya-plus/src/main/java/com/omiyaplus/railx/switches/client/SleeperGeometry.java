@@ -96,7 +96,12 @@ final class SleeperGeometry {
         }
         List<List<BladeMesh.Vertex>> build(SleeperLayout.Tie tie,List<FlangeCut> cuts){
             List<List<BladeMesh.Vertex>> result=new ArrayList<>();
-            if(body.isEmpty())return result;
+            build(tie,cuts,result,result,result);
+            return result;
+        }
+        void build(SleeperLayout.Tie tie,List<FlangeCut> cuts,List<List<BladeMesh.Vertex>> result,
+                   List<List<BladeMesh.Vertex>> seats,List<List<BladeMesh.Vertex>> fasteners){
+            if(body.isEmpty())return;
             // Use the flat section under a rail seat at its original texel density.
             // A switch bearer has one level top: scaling a two-seat concrete tie
             // stretches its humps and gray seat patches across the entire district.
@@ -125,7 +130,7 @@ final class SleeperGeometry {
                     .add(seat.forward().scale(v.position().z-zCenter)),v.data(),v.texture())).toList();
                 for(int sign:new int[]{-1,1})q=BladeMesh.clip(q,v->tie.length()/2-sign*v.position().subtract(tie.center()).dot(tie.lateral()),true);
                 for(int sign:new int[]{-1,1})q=BladeMesh.clip(q,v->halfDepth-sign*v.position().subtract(tie.center()).dot(tie.forward()),true);
-                if(!q.isEmpty())result.addAll(FlangeCut.apply(q,nearby));
+                if(!q.isEmpty())seats.addAll(FlangeCut.apply(q,nearby));
             }
             for(var seat:tie.seats())for(var group:chairGroups){
                 var placed=group.stream().map(p->p.stream().map(v->new BladeMesh.Vertex(seat.center().add(0,3/16d,0)
@@ -139,9 +144,8 @@ final class SleeperGeometry {
                     });
                 // A fastening is a whole part: omit it at a flange channel rather
                 // than leaving an open, clipped fragment across the wheel path.
-                if(!blocked&&nearby.stream().noneMatch(c->c.bounds().intersects(box)&&placed.stream().anyMatch(p->intersects(p,c))))result.addAll(placed);
+                if(!blocked&&nearby.stream().noneMatch(c->c.bounds().intersects(box)&&placed.stream().anyMatch(p->intersects(p,c))))fasteners.addAll(placed);
             }
-            return result;
         }
         private static Vec3 normal(List<BladeMesh.Vertex> p){
             Vec3 n=Vec3.ZERO;for(int i=1;i+1<p.size();i++)n=n.add(p.get(i).position().subtract(p.getFirst().position())

@@ -20,9 +20,11 @@ public final class TrackFaceCulling {
         }
     }
     public static boolean active() {
-        if (!TrackLodConfig.CULL.get()) return false;
-        try { return !(boolean)SHADOW.invokeExact(); }
-        catch (Throwable unavailable) { return false; }
+        return TrackLodConfig.CULL.get() && !shadowPass();
+    }
+    public static boolean shadowPass() {
+        try { return (boolean)SHADOW.invokeExact(); }
+        catch (Throwable unavailable) { return true; }
     }
     private TrackFaceCulling() {}
 }

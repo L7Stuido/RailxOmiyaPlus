@@ -1,11 +1,8 @@
 package com.omiyaplus.railx.switches.client;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -93,8 +90,13 @@ final class PointMachine {
         }
     }
 
-    void render(Level level, PoseStack.Pose pose, VertexConsumer out, Vec3 camera, double progress) {
-        bed.render(level, pose, out, camera, 0);
-        slide.render(level, pose, out, camera, progress);
+    void render(TurnoutBuffers frame, double progress) {
+        frame.pose(bed,0,true);
+        frame.pose(slide,progress,progress==0 || progress==1);
+    }
+
+    void retain(java.util.Set<BladeMesh> meshes) {
+        meshes.add(bed);
+        meshes.add(slide);
     }
 }

@@ -1,4 +1,7 @@
 {
+  "railxomiyaplus.turnout.lod": "Turnout detail LOD",
+  "railxomiyaplus.turnout.fastener_distance": "3D turnout fastener distance (blocks)",
+  "railxomiyaplus.turnout.seat_distance": "Turnout seat overlay distance (blocks)",
   "railxomiyaplus.turnout.opening": "Turnout layout",
   "railxomiyaplus.turnout.unavailable.size": "This component exceeds the layout sync limit; shorten it or reduce intermediate nodes",
   "railxomiyaplus.turnout.opening.crossover": "Scissors crossover (default)",
