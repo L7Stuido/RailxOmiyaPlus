@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "style=0": {
+      "model": "railxomiyaplus:block/platform_lod_0"
+    },
+    "style=1": {
+      "model": "railxomiyaplus:block/platform_lod_1"
+    }
+  }
+}

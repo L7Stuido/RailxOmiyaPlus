@@ -1,0 +1,19 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') {
+        def dh=p.files('C:/Minecraft/.minecraft/versions/1.21.1SS43/mods/DistantHorizons-3.3.3-1.21.1-fabric-neoforge.jar')
+        p.dependencies.add('compileOnly',dh)
+        p.dependencies.add('runtimeOnly',dh)
+        p.sourceSets.main.java.srcDir(p.file('tools/platform-dh-runtime'))
+        p.neoForge.runs.register('platformDhServer') {
+            server()
+            gameDirectory=p.layout.buildDirectory.dir('platform-v32-dh-server').get().asFile
+            programArguments.add('--nogui')
+        }
+        p.neoForge.runs.register('platformDhClient') {
+            client()
+            gameDirectory=p.layout.buildDirectory.dir('platform-v31-client').get().asFile
+            programArguments.addAll('--quickPlaySingleplayer','platform-check','--width','1100','--height','740')
+            systemProperty('omiya.platformDhClient','true')
+        }
+    }
+}

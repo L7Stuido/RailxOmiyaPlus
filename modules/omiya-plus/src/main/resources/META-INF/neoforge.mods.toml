@@ -1,0 +1,68 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "railxomiyaplus"
+version = "${file.jarVersion}"
+displayName = "RailxOmiyaPlus"
+authors = "Omiya"
+description = '''Adds flexible-track height and X/Z node offset controls, train roll, topology-driven turnout blades, native platform edge tracks, and animated platform screen doors with model imports and redstone control.'''
+
+[[mixins]]
+config = "railxomiyaplus.mixins.json"
+
+[[dependencies.railxomiyaplus]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "create"
+type = "required"
+versionRange = "[6.0.10,6.1.0)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "railx"
+type = "required"
+versionRange = "[0.2.0-build.18]"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "copycats"
+type = "optional"
+versionRange = "[3.0.2,4.0.0)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "railways"
+type = "optional"
+versionRange = "[0.3.0-alpha.2,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "omiyasignals"
+type = "optional"
+versionRange = "[0.1.3,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.railxomiyaplus]]
+modId = "simurail"
+type = "optional"
+ordering = "AFTER"
+side = "BOTH"

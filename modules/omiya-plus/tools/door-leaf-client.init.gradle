@@ -1,0 +1,11 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') {
+        p.sourceSets.main.java.srcDirs(p.file('tools/door-client-runtime'), p.file('tools/door-leaf-runtime'))
+        p.neoForge.runs.register('doorLeafClient') {
+            client()
+            gameDirectory = p.layout.buildDirectory.dir('doors-v27-client').get().asFile
+            programArguments.addAll('--quickPlaySingleplayer', 'platform-check', '--width', '1100', '--height', '740')
+            systemProperty('omiya.doorLeafCheck', 'true')
+        }
+    }
+}

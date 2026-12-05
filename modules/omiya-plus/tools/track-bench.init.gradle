@@ -1,0 +1,26 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') {
+        def checks = p.sourceSets.create('trackChecks') {
+            java.srcDir(p.file('tools/track-bench-runtime'))
+            resources.srcDir(p.file('tools/track-bench-resources'))
+            compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+        }
+        p.dependencies.add(checks.compileOnlyConfigurationName, p.files('C:/Minecraft/.minecraft/versions/1.21.1SS43/mods/DistantHorizons-3.3.3-1.21.1-fabric-neoforge.jar'))
+        def probe = p.neoForge.mods.register('omiyatrackchecks') { sourceSet(checks) }
+        p.neoForge.runs.register('trackUpgrade') {
+            server()
+            loadedMods.set([probe.get()])
+            gameDirectory = p.layout.buildDirectory.dir(p.findProperty('trackUpgradeDirectory') ?: 'track-upgrade').get().asFile
+            programArguments.add('--nogui')
+            systemProperty('omiya.trackUpgrade', p.findProperty('trackUpgradeStage') ?: 'verify')
+        }
+        def variant = p.findProperty('trackBenchVariant') ?: 'plain'
+        p.neoForge.runs.register('trackBench') {
+            client()
+            loadedMods.set([probe.get()])
+            gameDirectory = p.layout.buildDirectory.dir("track-bench-" + variant).get().asFile
+            programArguments.addAll('--quickPlaySingleplayer','platform-check','--width','1280','--height','720')
+            systemProperty('omiya.trackBench',variant)
+        }
+    }
+}

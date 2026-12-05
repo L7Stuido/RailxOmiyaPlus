@@ -1,0 +1,11 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') {
+        p.sourceSets.main.java.srcDir(p.file('tools/platform-mipmap-client-runtime'))
+        p.neoForge.runs.register('platformMipmapCheck') {
+            client()
+            gameDirectory = p.layout.buildDirectory.dir('platform-v22-client').get().asFile
+            programArguments.addAll('--quickPlaySingleplayer', 'platform-check', '--width', '1200', '--height', '800')
+            systemProperty('omiya.mipmapCapture', p.providers.gradleProperty('omiyaMipmapCapture').getOrElse('current'))
+        }
+    }
+}

@@ -1,0 +1,3 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') p.sourceSets.trackChecks.java.setSrcDirs([p.file('tools/turnout-bench-runtime')])
+}

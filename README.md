@@ -1,0 +1,28 @@
+# RailxOmiyaPlus
+
+[中文介绍](README.zh-CN.md)
+
+RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It adds precise flexible-track adjustments, animated turnouts, and station platforms with working screen doors.
+
+## In game
+
+- Adjust track gradient, cant, height and horizontal offsets with the Create wrench.
+- Build turnouts and double slips with moving blades, frogs, guard rails and animated point machines. Ctrl + right-click a turnout endpoint with the wrench to edit its north-up plan.
+- Build platforms along curves. Screen doors support redstone, independently animated leaves, obstruction detection and imported Blockbench models.
+- Adjust ordinary track and sleeper level-of-detail distances for dense yards. Platform rendering includes optional Distant Horizons integration.
+
+## Install
+
+Use Minecraft **1.21.1**, Java **21**, NeoForge **21.1**, Create **6.0.10** and the official **RailX 0.2.0 build18**. Install the matching add-on JAR on the client and server alongside the dependencies required by RailX and Create.
+
+## Build
+
+Place the official RailX JAR at `libs/railx-0.2.0-build.18.jar`, then run the Gradle wrapper from the repository root.
+
+```sh
+./gradlew :omiya-plus:test :omiya-plus:jar
+```
+
+On Windows, run `.\gradlew.bat :omiya-plus:test :omiya-plus:jar`. The output is in `modules/omiya-plus/build/libs/`. To use an existing copy of RailX elsewhere, pass `-PrailxOfficialJar=/path/to/railx-0.2.0-build.18.jar`. Some integration checks require local copies of optional mods or the PH resource pack.
+
+[Screen-door lighting and turnout benchmarks](modules/omiya-plus/docs/RENDER-v41.md)

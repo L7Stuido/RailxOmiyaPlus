@@ -1,0 +1,10 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') {
+        p.sourceSets.main.java.srcDir(p.file('tools/platform-client-runtime'))
+        p.neoForge.runs.register('platformClientSmoke') {
+            client()
+            gameDirectory = p.layout.buildDirectory.dir('platform-v22-client').get().asFile
+            programArguments.addAll('--quickPlaySingleplayer', 'platform-check', '--width', '1100', '--height', '740')
+        }
+    }
+}

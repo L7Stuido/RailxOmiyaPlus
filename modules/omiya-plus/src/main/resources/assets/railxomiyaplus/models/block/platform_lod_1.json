@@ -1,0 +1,113 @@
+{
+  "textures": {
+    "particle": "railxomiyaplus:block/platform_slice_04",
+    "platform_slice_00": "railxomiyaplus:block/platform_slice_00",
+    "platform_slice_03": "railxomiyaplus:block/platform_slice_03",
+    "platform_slice_02": "railxomiyaplus:block/platform_slice_02",
+    "platform_slice_01": "railxomiyaplus:block/platform_slice_01",
+    "platform_slice_04": "railxomiyaplus:block/platform_slice_04",
+    "platform_slice_05": "railxomiyaplus:block/platform_slice_05",
+    "platform_slice_06": "railxomiyaplus:block/platform_slice_06",
+    "platform_slice_09": "railxomiyaplus:block/platform_slice_09",
+    "platform_slice_08": "railxomiyaplus:block/platform_slice_08",
+    "platform_slice_07": "railxomiyaplus:block/platform_slice_07",
+    "platform_slice_10": "railxomiyaplus:block/platform_slice_10",
+    "platform_slice_11": "railxomiyaplus:block/platform_slice_11",
+    "platform_slice_12": "railxomiyaplus:block/platform_slice_12",
+    "platform_slice_15": "railxomiyaplus:block/platform_slice_15",
+    "platform_slice_14": "railxomiyaplus:block/platform_slice_14",
+    "platform_slice_13": "railxomiyaplus:block/platform_slice_13",
+    "platform_slice_16": "railxomiyaplus:block/platform_slice_16",
+    "platform_slice_17": "railxomiyaplus:block/platform_slice_17",
+    "platform_slice_18": "railxomiyaplus:block/platform_slice_18",
+    "platform_slice_21": "railxomiyaplus:block/platform_slice_21",
+    "platform_slice_20": "railxomiyaplus:block/platform_slice_20",
+    "platform_slice_19": "railxomiyaplus:block/platform_slice_19",
+    "platform_slice_22": "railxomiyaplus:block/platform_slice_22",
+    "platform_slice_23": "railxomiyaplus:block/platform_slice_23",
+    "platform_slice_24": "railxomiyaplus:block/platform_slice_24",
+    "platform_slice_27": "railxomiyaplus:block/platform_slice_27",
+    "platform_slice_26": "railxomiyaplus:block/platform_slice_26",
+    "platform_slice_25": "railxomiyaplus:block/platform_slice_25",
+    "platform_slice_28": "railxomiyaplus:block/platform_slice_28",
+    "platform_slice_29": "railxomiyaplus:block/platform_slice_29"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            5.333333333333333,
+            4.0,
+            10.666666666666666
+          ],
+          "texture": "#platform_slice_00",
+          "cullface": "north"
+        },
+        "east": {
+          "uv": [
+            10.666666666666666,
+            2.6666666666666665,
+            5.333333333333333,
+            13.333333333333334
+          ],
+          "texture": "#platform_slice_03",
+          "cullface": "east"
+        },
+        "south": {
+          "uv": [
+            12.0,
+            5.333333333333333,
+            4.0,
+            10.666666666666666
+          ],
+          "texture": "#platform_slice_02",
+          "cullface": "south"
+        },
+        "west": {
+          "uv": [
+            10.666666666666666,
+            2.6666666666666665,
+            5.333333333333333,
+            13.333333333333334
+          ],
+          "texture": "#platform_slice_01",
+          "cullface": "west"
+        },
+        "up": {
+          "uv": [
+            10.666666666666666,
+            1.6,
+            5.333333333333333,
+            14.4
+          ],
+          "rotation": 270,
+          "texture": "#platform_slice_04",
+          "cullface": "up"
+        },
+        "down": {
+          "uv": [
+            10.666666666666666,
+            14.4,
+            5.333333333333333,
+            1.6
+          ],
+          "rotation": 90,
+          "texture": "#platform_slice_05",
+          "cullface": "down"
+        }
+      }
+    }
+  ]
+}

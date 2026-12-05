@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+/build/
+/build-logic/build/
+/modules/*/build/
+run/
+logs/
+libs/
+*.jfr
+.idea/
+*.iml

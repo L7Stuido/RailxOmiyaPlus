@@ -1,0 +1,24 @@
+gradle.afterProject { p, state ->
+    if (p.path == ':omiya-plus') {
+        p.sourceSets.main.java.srcDirs(p.file('tools/door-client-runtime'), p.file('tools/door-shading-runtime'))
+        p.neoForge.runs.register('doorShadingClient') {
+            client()
+            gameDirectory = p.layout.buildDirectory.dir('doors-v29-shading').get().asFile
+            programArguments.addAll('--quickPlaySingleplayer', 'platform-check', '--width', '1100', '--height', '740')
+            systemProperty('omiya.doorShadingCheck', 'true')
+            systemProperty('omiya.shadingVariant', p.findProperty('doorShadingVariant') ?: 'vanilla')
+            systemProperty('omiya.shadingFixtures', p.file('build/doors-v29-fixtures').absolutePath)
+        }
+        p.tasks.named('runDoorShadingClient') {
+            doFirst {
+                def gameMods = p.layout.buildDirectory.dir('doors-v29-shading/mods').get().asFile
+                gameMods.mkdirs()
+                for (name in ['R_iris-neoforge-1.8.14-beta.1+mc1.21.1.jar', '[钠] sodium-neoforge-0.8.13-beta.2+mc1.21.1.jar', '【优化】iris-flywheel-compat-NeoForge-2.4.0.jar']) {
+                    def target = new File(gameMods, name).toPath()
+                    if (p.findProperty('doorShadingVariant') == 'itt') java.nio.file.Files.copy(new File('C:/Minecraft/.minecraft/versions/1.21.1SS43/mods',name).toPath(),target,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    else java.nio.file.Files.deleteIfExists(target)
+                }
+            }
+        }
+    }
+}

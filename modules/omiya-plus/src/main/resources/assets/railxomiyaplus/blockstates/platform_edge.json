@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "facing=south,style=0": {
+      "model": "railxomiyaplus:block/platform_edge_0",
+      "y": 0
+    },
+    "facing=south,style=1": {
+      "model": "railxomiyaplus:block/platform_edge_1",
+      "y": 0
+    },
+    "facing=west,style=0": {
+      "model": "railxomiyaplus:block/platform_edge_0",
+      "y": 90
+    },
+    "facing=west,style=1": {
+      "model": "railxomiyaplus:block/platform_edge_1",
+      "y": 90
+    },
+    "facing=north,style=0": {
+      "model": "railxomiyaplus:block/platform_edge_0",
+      "y": 180
+    },
+    "facing=north,style=1": {
+      "model": "railxomiyaplus:block/platform_edge_1",
+      "y": 180
+    },
+    "facing=east,style=0": {
+      "model": "railxomiyaplus:block/platform_edge_0",
+      "y": 270
+    },
+    "facing=east,style=1": {
+      "model": "railxomiyaplus:block/platform_edge_1",
+      "y": 270
+    }
+  }
+}
