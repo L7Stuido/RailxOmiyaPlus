@@ -1,6 +1,6 @@
 # RailxOmiyaPlus
 
-[English](README.md)
+[English](README.md) · [下载发布包](https://github.com/L7Stuido/RailxOmiyaPlus/releases/latest)
 
 RailxOmiyaPlus 是 Minecraft Java 版机械动力（Create）与 RailX 的铁路附属模组。它提供柔性轨道精调、可转辙的道岔，以及能沿曲线布置的站台和屏蔽门。
 
@@ -24,5 +24,7 @@ RailxOmiyaPlus 是 Minecraft Java 版机械动力（Create）与 RailX 的铁路
 ```
 
 Linux 或 macOS 使用 `./gradlew`。生成的 JAR 位于 `modules/omiya-plus/build/libs/`。也可以通过 `-PrailxOfficialJar=路径` 指向已有的官方 JAR。部分集成检查需要本地的可选模组或 PH 资源包。
+
+在本次测试的中文 Windows 环境下，如果仓库位于中文路径且 Gradle 提示找不到已编译的测试类，可在上述 PowerShell 命令末尾加上 `'-Dorg.gradle.jvmargs=-Dfile.encoding=GBK'`。已用该参数验证中文路径构建。
 
 [屏蔽门采光与道岔性能实测](modules/omiya-plus/docs/RENDER-v41.md)

@@ -1,6 +1,6 @@
 # RailxOmiyaPlus
 
-[中文介绍](README.zh-CN.md)
+[中文介绍](README.zh-CN.md) · [Download the add-on](https://github.com/L7Stuido/RailxOmiyaPlus/releases/latest)
 
 RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It adds precise flexible-track adjustments, animated turnouts, and station platforms with working screen doors.
 
@@ -24,5 +24,7 @@ Place the official RailX JAR at `libs/railx-0.2.0-build.18.jar`, then run the Gr
 ```
 
 On Windows, run `.\gradlew.bat :omiya-plus:test :omiya-plus:jar`. The output is in `modules/omiya-plus/build/libs/`. To use an existing copy of RailX elsewhere, pass `-PrailxOfficialJar=/path/to/railx-0.2.0-build.18.jar`. Some integration checks require local copies of optional mods or the PH resource pack.
+
+On the tested Chinese Windows installation, Gradle's test worker could not find compiled test classes under a Chinese checkout path with its default encoding. Adding `'-Dorg.gradle.jvmargs=-Dfile.encoding=GBK'` to the PowerShell command allowed the worker to resolve that path.
 
 [Screen-door lighting and turnout benchmarks](modules/omiya-plus/docs/RENDER-v41.md)
