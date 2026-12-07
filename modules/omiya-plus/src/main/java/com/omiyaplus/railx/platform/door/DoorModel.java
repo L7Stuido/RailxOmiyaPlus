@@ -33,6 +33,8 @@ public final class DoorModel {
     public final AABB sweep;
     public final double width;
     public final double travelPerPhase;
+    public List<Vec3> stationEmitters=List.of();
+    public Map<String,String> groupNames=Map.of();
     private byte[] proxy;
     private static final String[] SIDES={"north","east","south","west","up","down"};
     private DoorModel(List<Bone> bones,List<Cube> cubes,List<Texture> textures,double seconds,Vec3 anchor) {
@@ -139,7 +141,9 @@ public final class DoorModel {
             new Vector3f(a.value).lerp(b.value,(float)((time-a.time)/(b.time-a.time)));a=b;}
         return new Vector3f(a.value);
     }
-    public static DoorModel parse(byte[] bytes) {
+    public static DoorModel parse(byte[] bytes) { return parse(bytes,false); }
+    public static DoorModel parseStation(byte[] bytes) { return parse(bytes,true); }
+    private static DoorModel parse(byte[] bytes, boolean station) {
         if(bytes.length>3*1024*1024)throw new IllegalArgumentException("bbmodel 上限 3 MiB");
         JsonObject root=JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
         var textures=new ArrayList<Texture>();int pixels=0;
@@ -164,6 +168,7 @@ public final class DoorModel {
         if(textures.isEmpty())throw new IllegalArgumentException("模型缺少内嵌贴图");
         JsonObject animation=null;
         for(var a:array(root,"animations"))if(string(a.getAsJsonObject(),"name","").equals("open"))animation=a.getAsJsonObject();
+        if(station){animation=new JsonObject();animation.addProperty("length",1);}
         if(animation==null)throw new IllegalArgumentException("请提供名为 open 的开门动画（关闭沿此路径倒播）");
         double seconds=number(animation,"length",0);DoorConfig.range(seconds,.1,10);
         JsonObject animators=animation.has("animators")?animation.getAsJsonObject("animators"):new JsonObject();
@@ -175,15 +180,24 @@ public final class DoorModel {
             if(id.isEmpty()||definitions.put(id,definition)!=null)throw new IllegalArgumentException("重复/无效骨骼定义");}
         for(var node:array(root,"outliner"))tree(node,0,bones,owners,ids,animators,seconds,0,definitions);
         for(String key:animators.keySet())if(!ids.contains(key))throw new IllegalArgumentException("动画含未知骨骼或效果通道");
+        Map<Integer,String> namesByBone=new HashMap<>();
+        if(station)for(int i=0;i<bones.size();i++){
+            var definition=definitions.get(bones.get(i).id());
+            if(definition!=null)namesByBone.put(i,string(definition,"name",""));
+        }
         List<Cube> cubes=new ArrayList<>();List<DoorMesh> meshes=new ArrayList<>();long[] budget={0,0};int triangles=0;
         if(array(root,"elements").size()>256)throw new IllegalArgumentException("最多 256 个 cube/mesh 元素");
         for(var raw:array(root,"elements")){
             JsonObject c=raw.getAsJsonObject();
             if(c.has("export")&&!c.get("export").getAsBoolean())continue;
             String type=string(c,"type","cube"),name=string(c,"name","").toLowerCase(Locale.ROOT);
-            boolean glow=glow(c);
-            boolean collision=!(c.has("collision")&&!c.get("collision").getAsBoolean())&&!name.contains("nocollision")&&!glow;
             int owner=owners.getOrDefault(string(c,"uuid",""),0);
+            boolean glow=glow(c);
+            if(station){
+                glow|=stationLampName(name);
+                for(int i=owner;i>0&&!glow;i=bones.get(i).parent())glow=stationLampName(namesByBone.getOrDefault(i,""));
+            }
+            boolean collision=!(c.has("collision")&&!c.get("collision").getAsBoolean())&&!name.contains("nocollision")&&(station||!glow);
             if(type.equals("mesh")){
                 var mesh=DoorMesh.parse(c,owner,textures,glow,collision);meshes.add(mesh);
                 if((triangles+=mesh.triangles().size())>16384)throw new IllegalArgumentException("模型三角面总数超过 16384");
@@ -215,7 +229,21 @@ public final class DoorModel {
             if(cubes.size()>2048)throw new IllegalArgumentException("模型碰撞片段总数超过 2048");
         }
         Vec3 anchor=root.has("omiya_anchor")?new Vec3(vec(root.getAsJsonArray("omiya_anchor"),1f/16)):Vec3.ZERO;
-        return new DoorModel(bones,cubes,textures,seconds,anchor,meshes);
+        var model=new DoorModel(bones,cubes,textures,seconds,anchor,meshes);
+        var names=new HashMap<String,String>();definitions.forEach((id,d)->names.put(id,string(d,"name","")));
+        model.groupNames=Map.copyOf(names);
+        if(station){
+            var pose=model.pose(0);List<Vec3> emitters=new ArrayList<>();
+            for(var cube:cubes)if(cube.glow()&&!cube.faces().isEmpty()){
+                var middle=new Vector3f(cube.from()).lerp(cube.to(),.5f);
+                emitters.add(new Vec3(new Matrix4f(pose[cube.bone()]).mul(cube.local()).transformPosition(middle)));
+            }
+            for(var mesh:meshes)if(mesh.glow()){
+                var middle=mesh.bounds().getCenter().toVector3f();emitters.add(new Vec3(new Matrix4f(pose[mesh.bone()]).mul(mesh.local()).transformPosition(middle)));
+            }
+            model.stationEmitters=List.copyOf(emitters);
+        }
+        return model;
     }
     private static void tree(JsonElement raw,int parent,List<Bone> bones,Map<String,Integer> owners,Set<String> ids,JsonObject animators,double duration,int depth,Map<String,JsonObject> definitions) {
         if(depth>16)throw new IllegalArgumentException("骨骼层级过深");
@@ -226,6 +254,7 @@ public final class DoorModel {
         if(definitions.containsKey(id)){
             var merged=definitions.get(id).deepCopy();for(var entry:n.entrySet())merged.add(entry.getKey(),entry.getValue());n=merged;
         }
+        definitions.putIfAbsent(id,n);
         if(!ids.add(id)||bones.size()>=64)throw new IllegalArgumentException("骨骼重复或超过 64");
         List<Key> position=new ArrayList<>(),angles=new ArrayList<>();
         if(animators.has(id)){
@@ -254,6 +283,12 @@ public final class DoorModel {
         bones.add(new Bone(id,parent,n.has("origin")?vec(n.getAsJsonArray("origin"),1f/16):new Vector3f(),
             n.has("rotation")?vec(n.getAsJsonArray("rotation"),1):new Vector3f(),List.copyOf(position),List.copyOf(angles)));
         for(var child:array(n,"children"))tree(child,owner,bones,owners,ids,animators,duration,depth+1,definitions);
+    }
+    public static boolean stationLampName(String input){
+        String name=input.toLowerCase(Locale.ROOT);
+        if(name.contains("灯")||name.contains("燈")||name.contains("照明")||name.contains("ライト"))return true;
+        for(String token:name.split("[^a-z]+"))if(Set.of("lamp","light","lights","lighting","emissive","fluorescent").contains(token))return true;
+        return false;
     }
     private static boolean glow(JsonObject object){
         String name=string(object,"name","").toLowerCase(Locale.ROOT);

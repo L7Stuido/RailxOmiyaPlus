@@ -55,7 +55,7 @@ public final class DoorServer {
             }
             if(request.action()!=0&&request.action()!=5)return;
             var config=DoorConfig.load(request.config());
-            for(String id:List.of(config.endModel(),config.middleModel()))if(!DoorAssets.validated(assets(level),id,false))throw new IllegalArgumentException("请等待模型上传校验完成");
+            for(String id:List.of(config.endModel(),config.middleModel()))if(!DoorAssets.validated(assets(level),id,false) || com.omiyaplus.railx.station.StationModels.isFacility(id))throw new IllegalArgumentException("请等待模型上传校验完成");
             for(String id:List.of(config.openSound(),config.closeSound()))if(!id.isEmpty()&&!DoorAssets.validated(assets(level),id,true))
                 throw new IllegalArgumentException("请等待音频上传完成");
             var platforms=PlatformData.get(level);var nodes=platforms.connected(request.node());

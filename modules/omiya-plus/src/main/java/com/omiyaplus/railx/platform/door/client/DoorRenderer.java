@@ -24,7 +24,7 @@ import java.util.concurrent.*;
 /** Shared per-model/per-bone VBOs; instances submit matrices, never rebuild moving vertices. */
 @EventBusSubscriber(modid="railxomiyaplus",value=Dist.CLIENT)
 public final class DoorRenderer {
-    private record Key(int bone,int texture,boolean glow,boolean translucent){}
+    public record Key(int bone,int texture,boolean glow,boolean translucent){}
     private record Mesh(Key key,VertexBuffer vbo,int lightAttribute){}
     private record Cached(DoorModel model,List<Mesh> meshes,List<ResourceLocation> textures,Matrix4f[] closed,Matrix4f[] opened){}
     private record PoseKey(String model,List<Double> phases){}
@@ -66,7 +66,7 @@ public final class DoorRenderer {
             return result;
         }catch(Exception e){meshes.forEach(m->m.vbo.close());textures.forEach(t->Minecraft.getInstance().getTextureManager().release(t));com.mojang.logging.LogUtils.getLogger().error("Door mesh upload failed",e);return null;}
     }
-    private static Map<Key,List<float[]>> compile(DoorModel model){
+    public static Map<Key,List<float[]>> compile(DoorModel model){
         Map<Key,List<float[]>> out=new LinkedHashMap<>();
         var alpha=model.textures.stream().map(t->new DoorTextureAlpha(t.png())).toList();
         for(var cube:model.cubes)for(var face:cube.faces()){

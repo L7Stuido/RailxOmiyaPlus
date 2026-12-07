@@ -9,6 +9,7 @@ RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It a
 - Adjust track gradient, cant, height and horizontal offsets with the Create wrench.
 - Build turnouts and double slips with moving blades, frogs, guard rails and animated point machines. Ctrl + right-click a turnout endpoint with the wrench to edit its north-up plan.
 - Build platforms along curves. Screen doors support redstone, independently animated leaves, obstruction detection and imported Blockbench models.
+- The .44 test release adds custom decks behind existing platform edges, independently placed curved canopies, and angled straight stairs and escalators. Name a canopy part `tube_light_01` to make it glow and light the platform below. Use a wrench to preview models in 3D and share them through the server. [Download .44](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.44) · [Model templates](modules/omiya-plus/models/station)
 - Set separate LOD distances for ordinary tracks and turnouts. Turnouts cache stationary geometry in GPU vertex buffers and cull it by section. In the turnout client settings, 3D fasteners default to 40 blocks and rail seat overlays to 80 blocks. Platform rendering includes optional Distant Horizons integration.
 
 ## Install

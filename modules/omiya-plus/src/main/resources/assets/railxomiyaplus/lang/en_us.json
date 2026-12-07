@@ -1,4 +1,8 @@
 {
+  "item.railxomiyaplus.station_canopy": "Canopy Layout Tool",
+  "item.railxomiyaplus.station_stairs": "Stair Layout Tool",
+  "item.railxomiyaplus.station_escalator": "Escalator Layout Tool",
+  "block.railxomiyaplus.station_control": "Station Facility Controller",
   "railxomiyaplus.turnout.lod": "Turnout detail LOD",
   "railxomiyaplus.turnout.fastener_distance": "3D turnout fastener distance (blocks)",
   "railxomiyaplus.turnout.seat_distance": "Turnout seat overlay distance (blocks)",

@@ -33,7 +33,9 @@ public final class DoorAssets {
             }catch(IOException e){throw new IllegalStateException(e);}
         }
     }
-    public static DoorModel model(String id){if(id.startsWith("builtin:")&&!MODELS.containsKey(id))builtins();return MODELS.get(id);}
+    public static DoorModel model(String id){
+        if(id.startsWith("station:"))return com.omiyaplus.railx.station.StationModels.builtin(id);
+        if(id.startsWith("builtin:")&&!MODELS.containsKey(id))builtins();return MODELS.get(id);}
     public static byte[] read(Path root,String id)throws IOException {
         if(id.startsWith("builtin:")){builtins();return BUILTINS.get(id);}
         DoorConfig.asset(id,true);
@@ -45,7 +47,7 @@ public final class DoorAssets {
     public static void store(Path root,String id,byte[] bytes,boolean sound)throws IOException {
         if(bytes.length==0||bytes.length>MAX_BYTES||!hash(bytes).equals(id))throw new IOException("Asset hash/length mismatch");
         DoorModel parsed=null;
-        if(sound)validateSound(bytes);else parsed=DoorModel.parse(bytes);
+        if(sound)validateSound(bytes);else parsed=parseAsset(bytes);
         Files.createDirectories(root);Path tmp=Files.createTempFile(root,"upload-",".tmp");
         try {Files.write(tmp,bytes);try{Files.move(tmp,root.resolve(id+".bin"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             catch(AtomicMoveNotSupportedException e){Files.move(tmp,root.resolve(id+".bin"),StandardCopyOption.REPLACE_EXISTING);}}
@@ -53,9 +55,17 @@ public final class DoorAssets {
         if(parsed!=null)MODELS.put(id,parsed);
         VALIDATED.add(key(root,id,sound));
     }
+    private static DoorModel parseAsset(byte[] bytes){
+        if(com.omiyaplus.railx.station.StationModels.packaged(bytes)){
+            var model=DoorModel.parseStation(bytes);
+            com.omiyaplus.railx.station.StationModels.remember(hash(bytes),bytes);
+            return model;
+        }
+        return DoorModel.parse(bytes);
+    }
     public static void load(Path root,String id,boolean sound)throws IOException {
         if(id.isEmpty()||validated(root,id,sound))return;
-        byte[] bytes=read(root,id);if(sound)validateSound(bytes);else MODELS.put(id,DoorModel.parse(bytes));
+        byte[] bytes=read(root,id);if(sound)validateSound(bytes);else MODELS.put(id,parseAsset(bytes));
         VALIDATED.add(key(root,id,sound));
     }
     /** Bounds Ogg pages, Vorbis format and sample duration before any client decoder sees it. */

@@ -28,9 +28,16 @@ public final class PlatformContent {
     public static final DeferredItem<PlatformItem> ITEM=ITEMS.register("platform_edge",()->new PlatformItem(EDGE.get(),new Item.Properties()));
     public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<PlatformBlockEntity>> BLOCK_ENTITY=ENTITIES.register("platform_edge",()->BlockEntityType.Builder.of(PlatformBlockEntity::new,EDGE.get()).build(null));
     public static final DeferredItem<PlatformDoorItem> SCREEN_DOOR_ITEM=ITEMS.register("platform_screen_door",()->new PlatformDoorItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredBlock<com.omiyaplus.railx.station.CanopyLightBlock> CANOPY_LIGHT=BLOCKS.register("canopy_light",
+        ()->new com.omiyaplus.railx.station.CanopyLightBlock(BlockBehaviour.Properties.of().noCollission().noOcclusion().replaceable().noLootTable().lightLevel(state->15).pushReaction(PushReaction.DESTROY)));
+    public static final DeferredBlock<com.omiyaplus.railx.station.StationControl> STATION_CONTROL=BLOCKS.register("station_control",()->new com.omiyaplus.railx.station.StationControl(BlockBehaviour.Properties.of().strength(1).noOcclusion().pushReaction(PushReaction.BLOCK)));
+    private static DeferredItem<com.omiyaplus.railx.station.StationTool> tool(com.omiyaplus.railx.station.StationSpan.Kind kind){
+        return ITEMS.register("station_"+kind.name().toLowerCase(java.util.Locale.ROOT),()->new com.omiyaplus.railx.station.StationTool(kind));
+    }
+    public static final DeferredItem<com.omiyaplus.railx.station.StationTool> CANOPY=tool(com.omiyaplus.railx.station.StationSpan.Kind.CANOPY), STAIRS=tool(com.omiyaplus.railx.station.StationSpan.Kind.STAIRS), ESCALATOR=tool(com.omiyaplus.railx.station.StationSpan.Kind.ESCALATOR);
     public static void register(IEventBus bus){
         FlexiTrackMaterial.INSTANCE.addMaterial(EDGE,EDGE);
         BLOCKS.register(bus);ITEMS.register(bus);ENTITIES.register(bus);bus.addListener(PlatformContent::creative);
     }
-    private static void creative(BuildCreativeModeTabContentsEvent event){if(event.getTabKey()==CreativeModeTabs.BUILDING_BLOCKS){event.accept(ITEM);event.accept(SCREEN_DOOR_ITEM);}}
+    private static void creative(BuildCreativeModeTabContentsEvent event){if(event.getTabKey()==CreativeModeTabs.BUILDING_BLOCKS){event.accept(ITEM);event.accept(SCREEN_DOOR_ITEM);event.accept(CANOPY);event.accept(STAIRS);event.accept(ESCALATOR);}}
 }

@@ -42,11 +42,15 @@ public final class DoorClientAssets {
     }
     private static void reindex(){DoorClientState.index.clear();for(var g:DoorClientState.GROUPS.values())g.doors.forEach(DoorClientState.index::put);}
     public static void importFile(BlockPos node,Path path,boolean sound,Consumer<String> callback){
+        importFile(node,path,sound,callback,false);
+    }
+    public static void importFile(BlockPos node,Path path,boolean sound,Consumer<String> callback,boolean station){
+        if(station)message("正在准备设施模型…");
         try{DoorAssets.IO.execute(()->{
             try {
                 long limit=sound?2*1024*1024:DoorAssets.MAX_BYTES;
                 if(Files.size(path)>limit)throw new IllegalArgumentException("文件太大");
-                byte[] bytes=Files.readAllBytes(path);String hash=DoorAssets.hash(bytes);
+                byte[] bytes=station?com.omiyaplus.railx.station.StationModels.pack(Files.readAllBytes(path)):Files.readAllBytes(path);String hash=DoorAssets.hash(bytes);
                 DoorAssets.store(root(),hash,bytes,sound);
                 // Decode the complete audio once before submitting to the server.
                 if(sound)DoorAudio.validate(bytes);
@@ -71,7 +75,7 @@ public final class DoorClientAssets {
             });
         }catch(Exception e){incoming.remove(p.hash());requested.remove(p.hash());}
     }
-    static void message(String text){var p=Minecraft.getInstance().player;if(p!=null)p.displayClientMessage(Component.literal("屏蔽门："+text),false);}
+    static void message(String text){var p=Minecraft.getInstance().player;if(p!=null)p.displayClientMessage(Component.literal("站台资源："+text),false);}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(Minecraft.getInstance().getConnection()==null)return;
         for(int i=0;i<4&&!outgoing.isEmpty();i++){var s=outgoing.peek();PacketDistributor.sendToServer(s.next());if(s.done())outgoing.remove();}

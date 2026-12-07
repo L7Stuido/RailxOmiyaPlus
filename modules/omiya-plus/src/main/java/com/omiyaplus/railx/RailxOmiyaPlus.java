@@ -27,6 +27,7 @@ public final class RailxOmiyaPlus {
 
 	private void registerPayloads(RegisterPayloadHandlersEvent event) {
 		com.omiyaplus.railx.platform.door.DoorPackets.register(event);
+        com.omiyaplus.railx.station.StationEdit.register(event);
         com.omiyaplus.railx.network.GuardPlanPackets.register(event);
 		event.registrar(MOD_ID).versioned("platform-3").playToClient(com.omiyaplus.railx.network.PlatformsPayload.TYPE,
 			com.omiyaplus.railx.network.PlatformsPayload.STREAM_CODEC, com.omiyaplus.railx.network.PlatformsPayload::handle);

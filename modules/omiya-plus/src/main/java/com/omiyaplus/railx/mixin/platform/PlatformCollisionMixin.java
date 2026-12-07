@@ -20,6 +20,10 @@ public interface PlatformCollisionMixin {
         PlatformIndex index=level instanceof ServerLevel server?PlatformData.get(server).index:PlatformClientState.get(level.dimension().location().toString());
         java.util.List<VoxelShape> extra=new java.util.ArrayList<>();
         if(index!=null&&!index.isEmpty())extra.addAll(index.collisions(box));
+        if(level instanceof ServerLevel stationLevel)PlatformData.get(stationLevel).stations.collisions(box,extra);
+        else if(index!=null)PlatformClientState.stations.collisions(box,extra);
+        if(level instanceof ServerLevel deckLevel)PlatformData.get(deckLevel).decks.collisions(box,extra);
+        else if(index!=null)PlatformClientState.decks.collisions(box,extra);
         var doors=level instanceof ServerLevel server?com.omiyaplus.railx.platform.door.DoorData.get(server).index
             :com.omiyaplus.railx.platform.door.DoorClientState.index;
         extra.addAll(doors.collisions(box));

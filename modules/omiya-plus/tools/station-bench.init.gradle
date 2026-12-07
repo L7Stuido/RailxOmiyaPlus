@@ -1,0 +1,13 @@
+gradle.afterProject { p, state ->
+    if (p.path != ':omiya-plus') return
+    def probe = p.sourceSets.create('stationBench') {
+        java.srcDir(p.file('tools/station-bench'))
+        resources.srcDir(p.file('tools/track-bench-resources'))
+        compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+    }
+    p.tasks.register('stationBenchmarkJar', Jar) {
+        archiveFileName = 'rop-station-checks.jar'
+        destinationDirectory = p.layout.buildDirectory.dir('station-bench')
+        from probe.output
+    }
+}
