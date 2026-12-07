@@ -21,12 +21,19 @@ public final class StationMotion {
         for(var s:stations.near(p.blockPosition())){
             if(s.kind()!=StationSpan.Kind.ESCALATOR||!p.level().hasChunkAt(s.control())||p.level().hasNeighborSignal(s.control()))continue;
             Vec3 axis=s.along(),delta=p.position().subtract(s.a());double distance=delta.dot(axis);
-            if(distance<0||distance>s.run()||Math.abs(delta.x*axis.z-delta.z*axis.x)>s.halfWidth())continue;
-            double grade=(s.b().y-s.a().y)/s.run(),height=grade*distance;
-            if(delta.y<height-.08||delta.y>height+(s.b().y-s.a().y)/(8*s.modules())+.12)continue;
+            double side=delta.x*axis.z-delta.z*axis.x;
+            if(distance < -s.landing() || distance > s.run()+s.landing() || Math.abs(side)>s.halfWidth())continue;
+            double grade=(s.b().y-s.a().y)/s.run();
+            // A player stands on the highest tread under their footprint, including the front corners.
+            double footprint=p.getBbWidth()*.5*(Math.abs(axis.x)+Math.abs(axis.z));
+            double pitch=s.run()/(s.modules()*8);
+            double height=Math.clamp(Math.ceil((distance+footprint+.125)/pitch)*pitch,0,s.run())*grade+s.crossRise(side);
+            if(delta.y<Math.clamp(distance-footprint,0,s.run())*grade+s.crossRise(side)-.12 || delta.y>height+.15)continue;
+            if(p.getDeltaMovement().y>.12)continue;
             // Local client predicts the same displacement that the server validates.
             double step=(s.reverse()?-.05:.05)/Math.sqrt(1+grade*grade);
-            p.move(MoverType.SELF,axis.scale(step).add(0,step*grade,0));return;
+            // Keep the horizontal move grounded so vanilla can step up from a stationary start.
+            p.move(MoverType.SELF,axis.scale(step));return;
         }
     }
 }

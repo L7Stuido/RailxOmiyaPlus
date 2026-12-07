@@ -161,7 +161,7 @@ public final class DoorModel {
                     var resolution=root.has("resolution")?root.getAsJsonObject("resolution"):new JsonObject();
                     float uw=(float)number(t,"uv_width",number(resolution,"width",w)),uh=(float)number(t,"uv_height",number(resolution,"height",h));
                     DoorConfig.range(uw,1,65536);DoorConfig.range(uh,1,65536);
-                    reader.read(0);textures.add(new Texture(png,w,h,uw,uh,string(t,"uuid",""),glow(t)));
+                    reader.read(0);textures.add(new Texture(png,w,h,uw,uh,string(t,"uuid",""),!station&&glow(t)));
                 }finally{reader.dispose();}
             }catch(IOException e){throw new IllegalArgumentException("PNG 解码失败",e);}
         }

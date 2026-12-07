@@ -52,6 +52,7 @@ public final class StationScreen extends Screen {
         button(top,"导入 .bbmodel…",this::pick);button(top+24,"内置模型",()->{draft="";label="内置模型";changed=true;});
         if(span!=null&&span.kind()==StationSpan.Kind.ESCALATOR)button(top+48,reversed?"下行":"上行",()->{reversed=!reversed;changed=true;rebuildWidgets();});
         if(span==null&&curves.size()>1)button(top+48,"连接 "+(selected+1)+" / "+curves.size(),()->{selected=(selected+1)%curves.size();reset();rebuildWidgets();});
+        if(span!=null)button(top+72,"位置与角度",()->minecraft.setScreen(new StationGeometryScreen(this,span)));
         button(height-32,"应用",()->{
             if(span==null&&curve()==null)return;
             PacketDistributor.sendToServer(new StationEdit(node,curve(),initial,draft,reversed,span!=null&&span.reverse()));onClose();});
@@ -68,7 +69,7 @@ public final class StationScreen extends Screen {
     @Override public void renderBackground(GuiGraphics g,int x,int y,float tick){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         g.fill(131,5,width-4,height-5,0xff374349);g.fill(4,5,130,height-5,0xf0202b30);g.drawString(font,title,12,16,-1,false);
-        g.drawString(font,font.plainSubstrByWidth(label,106),12,120,0xffefd684,false);
+        g.drawString(font,font.plainSubstrByWidth(label,106),12,136,0xffefd684,false);
         String id=draft;
         if(draft.isEmpty()&&span!=null)id=span.appearance("",reversed).asset();
         if(!id.isEmpty())StationRenderer.miniature(g,id,(width+130)/2,height/2,Math.min(width-140,height-48)*zoom,yaw);
@@ -86,7 +87,7 @@ public final class StationScreen extends Screen {
     @Override public boolean mouseDragged(double x,double y,int b,double dx,double dy){if(x>132&&b==0){yaw+=(float)dx;return true;}return super.mouseDragged(x,y,b,dx,dy);}
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){if(x>132){zoom=Math.clamp(zoom+(float)dy*.1f,.35f,2);return true;}return super.mouseScrolled(x,y,dx,dy);}
     @Override public void removed(){changed=true;super.removed();}
-    @SubscribeEvent public static void login(ClientPlayerNetworkEvent.LoggingIn e){StationControl.editor=p->Minecraft.getInstance().setScreen(new StationScreen(p));}
+    @SubscribeEvent public static void login(ClientPlayerNetworkEvent.LoggingIn e){StationKeys.send=()->PacketDistributor.sendToServer(new StationKeys(Screen.hasControlDown()));StationControl.editor=p->Minecraft.getInstance().setScreen(new StationScreen(p));}
     @SubscribeEvent public static void hideHand(RenderHandEvent e){if(Minecraft.getInstance().screen instanceof StationScreen)e.setCanceled(true);}
     @SubscribeEvent public static void platform(PlayerInteractEvent.RightClickBlock e){
         if(!e.getLevel().isClientSide||!Screen.hasAltDown()||!AllItems.WRENCH.isIn(e.getItemStack())||!(e.getLevel().getBlockState(e.getPos()).getBlock() instanceof PlatformBlock))return;
@@ -98,10 +99,21 @@ public final class StationScreen extends Screen {
         var mc=Minecraft.getInstance();if(mc.player==null||mc.screen!=null)return;
         var stack=mc.player.getMainHandItem();if(!(stack.getItem() instanceof StationTool tool))return;
         var hit=StationTarget.surface(mc.level,mc.player,mc.hitResult instanceof BlockHitResult b?b:null);if(hit==null||hit.getType()!=HitResult.Type.BLOCK)return;
-        var tag=StationTool.selection(stack);if(tag.isEmpty()||!tag.getString("Dim").equals(mc.level.dimension().location().toString()))return;
+        var tag=StationTool.selection(stack);boolean fine=Screen.hasControlDown();
         var camera=e.getCamera().getPosition();var source=mc.renderBuffers().bufferSource();var output=source.getBuffer(RenderType.lines());var pose=new PoseStack();
+        var cursor=StationTool.floor(hit,fine);
+        Vec3 axis=StationTool.axis(mc.player.getLookAngle(),fine);
+        if(!tag.isEmpty()&&tool.kind!=StationSpan.Kind.CANOPY){
+            var first=StationSpan.vec(tag,"P");cursor=StationTool.endpoint(tool,first,hit,fine);
+            axis=StationTool.axis(cursor.subtract(first),fine);
+        }
+        var anchor=cursor.subtract(camera);line(output,pose,anchor.subtract(axis.scale(.8)),anchor.add(axis.scale(.8)),.63f,.86f,1);
+        line(output,pose,anchor,anchor.add(0,.35,0),.63f,.86f,1);
+        if(tag.isEmpty()||!tag.getString("Dim").equals(mc.level.dimension().location().toString())){
+            source.endBatch(RenderType.lines());return;
+        }
         try{
-            var span=StationTool.plan(tool,tag,hit,mc.player);
+            var span=StationTool.plan(tool,tag,hit,mc.player,fine);
             for(int step=0;step<32;step++){
                 Vec3 a=span.at(step/32d),b=span.at((step+1)/32d);var dir=b.subtract(a).multiply(1,0,1).normalize();
                 var side=new Vec3(dir.z,0,-dir.x).scale(span.halfWidth());
@@ -110,6 +122,20 @@ public final class StationScreen extends Screen {
             }
         }catch(IllegalArgumentException invalid){line(output,pose,StationSpan.vec(tag,"P").subtract(camera),hit.getLocation().subtract(camera),1,.18f,.12f);}
         source.endBatch(RenderType.lines());
+    }
+    @SubscribeEvent public static void placementHud(RenderGuiEvent.Post event){
+        var mc=Minecraft.getInstance();
+        if(mc.player==null||mc.screen!=null||mc.options.hideGui||!(mc.player.getMainHandItem().getItem() instanceof StationTool tool))return;
+        boolean fine=Screen.hasControlDown();var look=mc.player.getLookAngle();
+        var tag=StationTool.selection(mc.player.getMainHandItem());
+        if(tool.kind!=StationSpan.Kind.CANOPY&&!tag.isEmpty()&&mc.hitResult instanceof BlockHitResult block){
+            var hit=StationTarget.surface(mc.level,mc.player,block);
+            if(hit!=null)look=StationTool.floor(hit,fine).subtract(StationSpan.vec(tag,"P"));
+        }
+        var axis=StationTool.axis(look,fine);double angle=com.omiyaplus.railx.placement.FineHeading.unsigned(com.omiyaplus.railx.placement.FineHeading.angle(axis));
+        String label=com.omiyaplus.railx.placement.FineHeading.label(angle);
+        String text=String.format(Locale.ROOT,"Axis = %s (%.2f°)   %s",label,Math.toDegrees(angle),fine?"Ctrl · 1/16":"方块中心");
+        var gui=event.getGuiGraphics();gui.drawCenteredString(mc.font,text,gui.guiWidth()/2,gui.guiHeight()-76,0xffffff);
     }
     private static void line(VertexConsumer out,PoseStack pose,Vec3 a,Vec3 b,float r,float g,float blue){
         var n=b.subtract(a).normalize();for(var p:List.of(a,b))out.addVertex(pose.last().pose(),(float)p.x,(float)p.y+.025f,(float)p.z).setColor(r,g,blue,1).setNormal(pose.last(),(float)n.x,(float)n.y,(float)n.z);

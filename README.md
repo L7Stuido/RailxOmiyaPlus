@@ -12,6 +12,8 @@ RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It a
 - The .44 test release adds custom decks behind existing platform edges, independently placed curved canopies, and angled straight stairs and escalators. Name a canopy part `tube_light_01` to make it glow and light the platform below. Use a wrench to preview models in 3D and share them through the server. [Download .44](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.44) · [Model templates](modules/omiya-plus/models/station)
 - Set separate LOD distances for ordinary tracks and turnouts. Turnouts cache stationary geometry in GPU vertex buffers and cull it by section. In the turnout client settings, 3D fasteners default to 40 blocks and rail seat overlays to 80 blocks. Platform rendering includes optional Distant Horizons integration.
 
+[.45 station placement, escalator transport and rain shelter](modules/omiya-plus/docs/STATION-v45.md)
+
 ## Install
 
 Use Minecraft **1.21.1**, Java **21**, NeoForge **21.1**, Create **6.0.10** and the official **RailX 0.2.0 build18**. Install the matching add-on JAR on the client and server alongside the dependencies required by RailX and Create.

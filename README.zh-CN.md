@@ -12,6 +12,8 @@ RailxOmiyaPlus 是 Minecraft Java 版机械动力（Create）与 RailX 的铁路
 - .44 测试版支持在原站台边内侧添加自定义站台面，并独立铺设曲线雨棚、多角度直楼梯及扶梯。雨棚中命名为 `灯管_01` 的部件会发光并照亮站台。扳手可打开 3D 模型预览，服务器向其他玩家同步模型。[下载 .44](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/1.0.16-astra0925.44) · [操作、建模与实测](modules/omiya-plus/docs/STATION-v44.md)
 - 普通轨道和道岔可分别设置细节显示距离。道岔使用 VBO 缓存停稳的几何，并按分块进行视锥剔除。在道岔客户端设置里，立体扣件默认显示到 40 格，轨座表面默认显示到 80 格。站台支持与 Distant Horizons 联动。
 
+[.45 设施铺设、扶梯输送与雨棚挡雨](modules/omiya-plus/docs/STATION-v45.md)
+
 ## 安装
 
 使用 Minecraft **1.21.1**、Java **21**、NeoForge **21.1**、Create **6.0.10** 和官方 **RailX 0.2.0 build18**。客户端和服务端安装相同版本的附属 JAR，并安装 RailX 与 Create 对应的依赖。

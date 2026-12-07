@@ -19,6 +19,8 @@ import java.util.*;
 public final class CanopyLights extends SavedData {
     private final Map<BlockPos,Set<BlockPos>> owners=new HashMap<>();
     private final Map<BlockPos,Integer> refs=new HashMap<>();
+    private final Map<BlockPos,Set<BlockPos>> roofs=new HashMap<>();
+    private final Map<BlockPos,Integer> roofRefs=new HashMap<>();
     private final Map<Long,Set<BlockPos>> pending=new HashMap<>();
     private final Set<Long> readyChunks=new LinkedHashSet<>();
     private final Map<BlockPos,StationSpan> applied=new HashMap<>();
@@ -30,7 +32,11 @@ public final class CanopyLights extends SavedData {
     public static void sync(ServerLevel level){get(level).reconcile(level);}
     private void reconcile(ServerLevel level){
         var stations=PlatformData.get(level).stations;
-        for(var node:List.copyOf(owners.keySet()))if(stations.get(node)==null){replace(level,node,Set.of());applied.remove(node);}
+        Set<BlockPos> known=new HashSet<>(owners.keySet());known.addAll(roofs.keySet());
+        for(var node:known)if(stations.get(node)==null){
+            replace(level,node,Set.of(),owners,refs);
+            replace(level,node,Set.of(),roofs,roofRefs);
+        }
         applied.keySet().removeIf(node->stations.get(node)==null);
         for(var span:stations.all()){
             if(span.kind()!=StationSpan.Kind.CANOPY||span.equals(applied.get(span.control())))continue;
@@ -43,12 +49,17 @@ public final class CanopyLights extends SavedData {
                 var pos=BlockPos.containing(span.canopyPoint(i,n,lamp.x,lamp.y,lamp.z));
                 if(!level.isOutsideBuildHeight(pos))targets.add(pos);
             }
-            replace(level,span.control(),targets);applied.put(span.control(),span);
+            replace(level,span.control(),targets,owners,refs);
+            var cover=CanopyRoof.cells(span,model);
+            // When two model surfaces share a voxel, put its rain cap immediately above the tube.
+            for(var lamp:targets)if(cover.remove(lamp))cover.add(lamp.above());
+            cover.removeIf(level::isOutsideBuildHeight);
+            replace(level,span.control(),cover,roofs,roofRefs);applied.put(span.control(),span);
         }
         if(!initialized)pending.keySet().forEach(key->{if(level.hasChunk(ChunkPos.getX(key),ChunkPos.getZ(key)))readyChunks.add(key);});
         initialized=true;
     }
-    private void replace(ServerLevel level,BlockPos node,Set<BlockPos> targets){
+    private void replace(ServerLevel level,BlockPos node,Set<BlockPos> targets,Map<BlockPos,Set<BlockPos>> owners,Map<BlockPos,Integer> refs){
         Set<BlockPos> old=owners.getOrDefault(node,Set.of());
         for(var pos:old)if(!targets.contains(pos)){if(refs.merge(pos,-1,Integer::sum)<=0)refs.remove(pos);queue(pos);}
         for(var pos:targets)if(!old.contains(pos)){refs.merge(pos,1,Integer::sum);queue(pos);}
@@ -64,10 +75,19 @@ public final class CanopyLights extends SavedData {
         var light=PlatformContent.CANOPY_LIGHT.get();
         for(var pos:todo){
             var state=level.getBlockState(pos);
-            if(refs.containsKey(pos)){if(state.isAir())level.setBlock(pos,light.defaultBlockState(),3);}
-            else if(state.is(light))level.setBlock(pos,Blocks.AIR.defaultBlockState(),3);
+            var roof=PlatformContent.CANOPY_ROOF.get();
+            if(!state.isAir()&&!state.is(light)&&!state.is(roof))continue;
+            var target=refs.containsKey(pos)?light:roofRefs.containsKey(pos)?roof:Blocks.AIR;
+            if(!state.is(target))level.setBlock(pos,target.defaultBlockState(),2);
         }
         setDirty();
+    }
+    @SubscribeEvent public static void broken(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e){
+        if(!(e.getLevel() instanceof ServerLevel level))return;
+        var data=get(level);var pos=e.getPos().immutable();
+        if(data.roofRefs.containsKey(pos)||data.refs.containsKey(pos)){
+            data.queue(pos);data.readyChunks.add(new ChunkPos(pos).toLong());data.setDirty();
+        }
     }
     @SubscribeEvent public static void tick(LevelTickEvent.Post e){
         if(!(e.getLevel() instanceof ServerLevel level))return;
@@ -83,14 +103,18 @@ public final class CanopyLights extends SavedData {
         });
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries){
-        var list=new ListTag();owners.forEach((node,set)->{var entry=new CompoundTag();entry.putLong("node",node.asLong());
-            entry.putLongArray("lamps",set.stream().mapToLong(BlockPos::asLong).toArray());list.add(entry);});
+        var list=saveOwners(owners);tag.put("roofs",saveOwners(roofs));
         tag.put("owners",list);tag.putLongArray("pending",pending.values().stream().flatMap(Collection::stream).mapToLong(BlockPos::asLong).toArray());return tag;
     }
+    private static ListTag saveOwners(Map<BlockPos,Set<BlockPos>> ownership){
+        var list=new ListTag();ownership.forEach((node,set)->{var entry=new CompoundTag();entry.putLong("node",node.asLong());
+            entry.putLongArray("lamps",set.stream().mapToLong(BlockPos::asLong).toArray());list.add(entry);});return list;
+    }
     private static CanopyLights read(CompoundTag tag,HolderLookup.Provider registries){
-        var state=new CanopyLights();for(var value:tag.getList("owners",Tag.TAG_COMPOUND)){var entry=(CompoundTag)value;Set<BlockPos> set=new HashSet<>();
-            for(long p:entry.getLongArray("lamps"))set.add(BlockPos.of(p));state.owners.put(BlockPos.of(entry.getLong("node")),set);
-            set.forEach(p->state.refs.merge(p,1,Integer::sum));}
+        var state=new CanopyLights();
+        for(var key:List.of("owners","roofs"))for(var value:tag.getList(key,Tag.TAG_COMPOUND)){var entry=(CompoundTag)value;Set<BlockPos> set=new HashSet<>();
+            for(long p:entry.getLongArray("lamps"))set.add(BlockPos.of(p));(key.equals("roofs")?state.roofs:state.owners).put(BlockPos.of(entry.getLong("node")),set);
+            set.forEach(p->(key.equals("roofs")?state.roofRefs:state.refs).merge(p,1,Integer::sum));}
         for(long p:tag.getLongArray("pending"))state.queue(BlockPos.of(p));return state;
     }
 }

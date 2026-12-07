@@ -20,6 +20,8 @@ public record StationEdit(BlockPos node,UUID curve,String expected,String model,
     },b->new StationEdit(b.readBlockPos(),b.readOptional(buf->buf.readUUID()).orElse(null),b.readUtf(64),b.readUtf(64),b.readBoolean(),b.readBoolean()));
     public Type<StationEdit> type(){return TYPE;}
     public static void register(RegisterPayloadHandlersEvent event){
+        StationKeys.register(event);
+        StationAdjust.register(event);
         event.registrar("railxomiyaplus").versioned("station-1").playToServer(TYPE,CODEC,(p,c)->c.enqueueWork(()->{if(c.player() instanceof ServerPlayer player)p.apply(player);}));
     }
     public void apply(ServerPlayer p){

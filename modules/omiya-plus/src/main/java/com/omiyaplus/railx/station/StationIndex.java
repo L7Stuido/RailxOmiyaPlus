@@ -54,6 +54,12 @@ public final class StationIndex {
     }
     // Clip the oriented footprint into narrow X strips; diagonal stairs keep a walkable edge.
     private void strip(List<Piece> out,StationSpan s,double start,double end,double left,double right,double bottom,double top){
+        if(s.cant()!=0 && right-left>.25){
+            for(double band=left;band<right;band+=.25)strip(out,s,start,end,band,Math.min(right,band+.25),bottom,top);
+            return;
+        }
+        double tilt=s.crossRise((left+right)*.5);
+        bottom+=tilt;top+=tilt;
         Vec3 u=s.along(),v=new Vec3(u.z,0,-u.x);
         Vec3[] p={s.a().add(u.scale(start)).add(v.scale(left)),s.a().add(u.scale(end)).add(v.scale(left)),
             s.a().add(u.scale(end)).add(v.scale(right)),s.a().add(u.scale(start)).add(v.scale(right))};

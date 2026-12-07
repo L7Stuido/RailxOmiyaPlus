@@ -30,6 +30,9 @@ public final class PlatformContent {
     public static final DeferredItem<PlatformDoorItem> SCREEN_DOOR_ITEM=ITEMS.register("platform_screen_door",()->new PlatformDoorItem(new Item.Properties().stacksTo(1)));
     public static final DeferredBlock<com.omiyaplus.railx.station.CanopyLightBlock> CANOPY_LIGHT=BLOCKS.register("canopy_light",
         ()->new com.omiyaplus.railx.station.CanopyLightBlock(BlockBehaviour.Properties.of().noCollission().noOcclusion().replaceable().noLootTable().lightLevel(state->15).pushReaction(PushReaction.DESTROY)));
+    public static final DeferredBlock<com.omiyaplus.railx.station.CanopyRoofBlock> CANOPY_ROOF=BLOCKS.register("canopy_roof",
+        ()->new com.omiyaplus.railx.station.CanopyRoofBlock(BlockBehaviour.Properties.of().noCollission().forceSolidOn().noOcclusion()
+            .replaceable().noLootTable().pushReaction(PushReaction.BLOCK)));
     public static final DeferredBlock<com.omiyaplus.railx.station.StationControl> STATION_CONTROL=BLOCKS.register("station_control",()->new com.omiyaplus.railx.station.StationControl(BlockBehaviour.Properties.of().strength(1).noOcclusion().pushReaction(PushReaction.BLOCK)));
     private static DeferredItem<com.omiyaplus.railx.station.StationTool> tool(com.omiyaplus.railx.station.StationSpan.Kind kind){
         return ITEMS.register("station_"+kind.name().toLowerCase(java.util.Locale.ROOT),()->new com.omiyaplus.railx.station.StationTool(kind));

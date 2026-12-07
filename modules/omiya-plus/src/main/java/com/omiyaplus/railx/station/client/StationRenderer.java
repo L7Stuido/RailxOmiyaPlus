@@ -136,18 +136,33 @@ public final class StationRenderer {
         }
         double run=p.start.distanceTo(new Vec3(p.end.x,p.start.y,p.end.z));
         double rise=p.end.y-p.start.y;
-        if(group.equals("lower_landing"))return p.start.add(u.scale(v.z)).add(right.scale(v.x)).add(0,v.y,0);
-        if(group.equals("upper_landing"))return p.end.add(u.scale(v.z-4)).add(right.scale(v.x)).add(0,v.y-2,0);
-        return p.start.add(u.scale(t*run)).add(right.scale(v.x)).add(0,v.y*rise/2,0);
+        double cross=s.crossRise(v.x);
+        // Lift the landing finish above the support block, including on imported models.
+        double finish=1d/32;
+        if(group.equals("lower_landing"))return p.start.add(u.scale(v.z)).add(right.scale(v.x)).add(0,v.y+cross+finish,0);
+        if(group.equals("upper_landing"))return p.end.add(u.scale(v.z-4)).add(right.scale(v.x)).add(0,v.y-2+cross+finish,0);
+        return p.start.add(u.scale(t*run)).add(right.scale(v.x)).add(0,v.y*rise/2+cross,0);
     }
-    private record Input(Part part,Definition definition,List<ResourceLocation> images,int light){}
+    private record Samples(int base,int underside,int exterior){}
+    private static Samples sample(Part p,Definition def){
+        var level=Minecraft.getInstance().level;
+        var middle=p.start.lerp(p.end,.5);
+        int base=LevelRenderer.getLightColor(level,BlockPos.containing(middle.add(0,.6,0)));
+        if(p.span==null||p.span.kind()!=StationSpan.Kind.CANOPY)return new Samples(base,base,base);
+        double top=def.model.closedBounds.maxY;
+        var under=BlockPos.containing(middle.add(0,top-.8,0));
+        var above=BlockPos.containing(middle.x,Math.ceil(middle.y+top)+1,middle.z);
+        int outside=LevelRenderer.getLightColor(level,above);
+        return new Samples(base,LevelRenderer.getLightColor(level,under),outside);
+    }
+    private record Input(Part part,Definition definition,List<ResourceLocation> images,Samples light){}
     private static final int VERTEX_FLOATS=9;
     private static List<Batch> bake(Section sec,boolean far){
         if(sec.pending==null){
             if(workers.getQueue().remainingCapacity()==0)return null;
             var inputs=new ArrayList<Input>();
             for(var p:sec.parts){var def=definition(p.id);if(def==null)return null;
-                inputs.add(new Input(p,def,textures(p.id,def.model),LevelRenderer.getLightColor(Minecraft.getInstance().level,BlockPos.containing(p.start.lerp(p.end,.5).add(0,1,0)))));
+                inputs.add(new Input(p,def,textures(p.id,def.model),sample(p,def)));
             }
             sec.pendingFar=far;
             try{sec.pending=CompletableFuture.supplyAsync(()->vertices(inputs,sec.origin,far),workers);}catch(RejectedExecutionException busy){return null;}
@@ -183,13 +198,19 @@ public final class StationRenderer {
                     var belt=!far&&p.span!=null&&p.span.kind()==StationSpan.Kind.ESCALATOR&&g.equals("steps")?p.span:null;
                     var material=new Surface(images.get(k.texture()),k.translucent(),k.glow(),belt);
                     var sink=buffers.computeIfAbsent(material,unused->new it.unimi.dsi.fastutil.floats.FloatArrayList());
-                    var vertices=e.getValue();int light=input.light;
-                    if(k.glow())light=LightTexture.FULL_BRIGHT;
+                    var vertices=e.getValue();
                     Vec3[] quad=new Vec3[4];for(int i=0;i<vertices.size();i+=4){
                         for(int j=0;j<4;j++){var v=vertices.get(i+j);quad[j]=point(p,def.pose[k.bone()].transformPosition(new Vector3f(v[0],v[1],v[2])),g,def.model.closedBounds).subtract(origin);}
                         var cross=quad[1].subtract(quad[0]).cross(quad[2].subtract(quad[0]));
                         if(far&&!k.glow()&&cross.lengthSqr()<.0025)continue;
-                        Vec3 n=cross.normalize();for(int j=0;j<4;j++){var q=quad[j];var v=vertices.get(i+j);
+                        Vec3 n=cross.normalize();
+                        double localHeight=(quad[0].y+quad[2].y)*.5+origin.y-(p.start.y+p.end.y)*.5;
+                        boolean canopy=p.span!=null&&p.span.kind()==StationSpan.Kind.CANOPY;
+                        int light=input.light.base;
+                        if(canopy&&localHeight>def.model.closedBounds.maxY*.45)
+                            light=n.y>.25&&localHeight>def.model.closedBounds.maxY-.5?input.light.exterior:input.light.underside;
+                        if(k.glow())light=LightTexture.FULL_BRIGHT;
+                        for(int j=0;j<4;j++){var q=quad[j];var v=vertices.get(i+j);
                             sink.add((float)q.x);sink.add((float)q.y);sink.add((float)q.z);sink.add(v[3]);sink.add(v[4]);sink.add((float)n.x);sink.add((float)n.y);sink.add((float)n.z);sink.add(light);}
                     }
                 }
@@ -209,7 +230,7 @@ public final class StationRenderer {
             if(s.bounds.distanceToSqr(camera)>range*range||!e.getFrustum().isVisible(s.bounds)){culled++;if(tick-s.lastDraw>200&&(s.near!=null||s.far!=null))s.close();continue;}
             s.lastDraw=tick;
             if(tick-s.lightTick>=20){s.lightTick=tick;
-                int light=0;for(var p:s.parts)light=31*light+LevelRenderer.getLightColor(mc.level,BlockPos.containing(p.start.lerp(p.end,.5).add(0,1,0)));
+                int light=0;for(var p:s.parts){var def=definition(p.id);if(def!=null)light=31*light+sample(p,def).hashCode();}
                 if(s.light!=0&&light!=s.light)s.close();s.light=light;}
             visible.add(s);
         }
