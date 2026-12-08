@@ -136,7 +136,7 @@ public final class StationRenderer {
         }
         double run=p.start.distanceTo(new Vec3(p.end.x,p.start.y,p.end.z));
         double rise=p.end.y-p.start.y;
-        double cross=s.crossRise(v.x);
+        double cross=s.crossRise(v.x,(p.i+v.z/4)/p.count);
         // Lift the landing finish above the support block, including on imported models.
         double finish=1d/32;
         if(group.equals("lower_landing"))return p.start.add(u.scale(v.z)).add(right.scale(v.x)).add(0,v.y+cross+finish,0);
@@ -219,17 +219,21 @@ public final class StationRenderer {
     }
     @SubscribeEvent public static void render(RenderLevelStageEvent e){
         if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)return;
+        if(com.omiyaplus.railx.lod.TrackFaceCulling.shadowPass())return;
+        draw(e.getModelViewMatrix(),e.getProjectionMatrix(),e.getFrustum(),e.getCamera().getPosition(),e.getPartialTick().getGameTimeDeltaPartialTick(false),false);
+    }
+    public static void draw(Matrix4f modelView,Matrix4f projection,net.minecraft.client.renderer.culling.Frustum frustum,Vec3 camera,float partial,boolean shadow){
         var mc=Minecraft.getInstance();if(mc.level==null)return;
-        var current=GameRenderer.getRendertypeEntityCutoutNoCullShader();if(shader!=current){clear();shader=current;}
+        if(!shadow){var current=GameRenderer.getRendertypeEntityCutoutNoCullShader();if(shader!=current){clear();shader=current;}}
         update(PlatformClientState.get(mc.level.dimension().location().toString()));
-        Vec3 camera=e.getCamera().getPosition();long tick=mc.level.getGameTime();
+        long tick=mc.level.getGameTime();
         double lod=com.omiyaplus.railx.config.PlatformRenderConfig.STATION_LOD.get();
         double range=com.omiyaplus.railx.config.PlatformRenderConfig.blocks(com.omiyaplus.railx.config.PlatformRenderConfig.PLATFORM_DISTANCE.get(),mc.options.renderDistance().get());
         boolean built=false;List<Section> visible=new ArrayList<>();
         for(var s:sections.values()){
-            if(s.bounds.distanceToSqr(camera)>range*range||!e.getFrustum().isVisible(s.bounds)){culled++;if(tick-s.lastDraw>200&&(s.near!=null||s.far!=null))s.close();continue;}
+            if(s.bounds.distanceToSqr(camera)>range*range||!frustum.isVisible(s.bounds)){culled++;if(!shadow&&tick-s.lastDraw>200&&(s.near!=null||s.far!=null))s.close();continue;}
             s.lastDraw=tick;
-            if(tick-s.lightTick>=20){s.lightTick=tick;
+            if(!shadow&&tick-s.lightTick>=20){s.lightTick=tick;
                 int light=0;for(var p:s.parts){var def=definition(p.id);if(def!=null)light=31*light+sample(p,def).hashCode();}
                 if(s.light!=0&&light!=s.light)s.close();s.light=light;}
             visible.add(s);
@@ -245,22 +249,22 @@ public final class StationRenderer {
             for(int i=0;i<visible.size();i++){
                 var s=visible.get(translucent?visible.size()-1-i:i);boolean far=s.bounds.distanceToSqr(camera)>lod*lod;
                 var batches=far?s.far:s.near;if(batches==null)batches=far?s.near:s.far;if(batches==null)continue;
-                var view=PlatformRenderTransform.modelView(e.getModelViewMatrix(),s.origin,camera);
+                var view=PlatformRenderTransform.modelView(modelView,s.origin,camera);
                 for(var b:batches){
-                    if(b.surface.glass!=translucent)continue;
-                    var type=b.surface.lamp?RenderType.entityTranslucentEmissive(b.surface.texture):translucent?RenderType.entityTranslucent(b.surface.texture):RenderType.entityCutoutNoCull(b.surface.texture);
+                    if(b.surface.glass!=translucent||(shadow&&translucent))continue;
+                    var type=b.surface.lamp&&!shadow?RenderType.entityTranslucentEmissive(b.surface.texture):translucent?RenderType.entityTranslucent(b.surface.texture):RenderType.entityCutoutNoCull(b.surface.texture);
                     type.setupRenderState();
                     try{
                         if(b.surface.lamp&&!translucent)RenderSystem.depthMask(true);
                         var matrix=view;var belt=b.surface.belt;
-                        if(belt!=null&&!mc.level.hasNeighborSignal(belt.control())){
+                        if(belt!=null&&!belt.powered(mc.level)){
                             double pitch=belt.run()/(belt.modules()*8),grade=(belt.b().y-belt.a().y)/belt.run();
-                            double t=(tick+e.getPartialTick().getGameTimeDeltaPartialTick(false))*.05/Math.sqrt(1+grade*grade)/pitch;
+                            double t=(tick+partial)*.05/Math.sqrt(1+grade*grade)/pitch;
                             double shift=((t-Math.floor(t))-.5)*pitch*(belt.reverse()?-1:1);
                             Vec3 move=belt.along().scale(shift).add(0,shift*grade,0);
                             matrix=new Matrix4f(view).translate((float)move.x,(float)move.y,(float)move.z);
                         }
-                        b.buffer.bind();b.buffer.drawWithShader(matrix,e.getProjectionMatrix(),RenderSystem.getShader());draws++;verts+=b.vertices;
+                        b.buffer.bind();b.buffer.drawWithShader(matrix,projection,RenderSystem.getShader());if(!shadow){draws++;verts+=b.vertices;}
                     }finally{type.clearRenderState();}
                 }
             }

@@ -92,15 +92,14 @@ public final class CanopyLights extends SavedData {
     @SubscribeEvent public static void tick(LevelTickEvent.Post e){
         if(!(e.getLevel() instanceof ServerLevel level))return;
         var lights=get(level);if(!lights.initialized)lights.reconcile(level);
-        int budget=4;var it=lights.readyChunks.iterator();while(budget-->0&&it.hasNext()){
-            long key=it.next();it.remove();if(level.hasChunk(ChunkPos.getX(key),ChunkPos.getZ(key)))lights.apply(level,key);
+        int budget=4;while(budget-->0&&!lights.readyChunks.isEmpty()){
+            var it=lights.readyChunks.iterator();long key=it.next();it.remove();if(level.hasChunk(ChunkPos.getX(key),ChunkPos.getZ(key)))lights.apply(level,key);
         }
     }
     @SubscribeEvent public static void chunk(ChunkEvent.Load e){
         if(!(e.getLevel() instanceof ServerLevel level))return;
-        var pos=e.getChunk().getPos();level.getServer().execute(()->{
-            var lights=get(level);if(level.hasChunk(pos.x,pos.z))lights.apply(level,pos.toLong());
-        });
+        var lights=get(level);long chunk=e.getChunk().getPos().toLong();
+        if(lights.pending.containsKey(chunk))lights.readyChunks.add(chunk);
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries){
         var list=saveOwners(owners);tag.put("roofs",saveOwners(roofs));

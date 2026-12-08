@@ -50,6 +50,7 @@
     "AdvancedRollerCopycatMixin"
   ],
   "client": [
+    "platform.IrisStationShadows",
     "lod.TrackContextAccessor",
     "lod.CommonTrackProviderAccessor",
     "placement.FinePlacementCacheMixin",

@@ -12,13 +12,12 @@ final class StationGeometryScreen extends Screen {
     private final Screen parent;
     private final StationSpan span;
     private final EditBox[] inputs=new EditBox[LABELS.length];
-    private boolean end=true;
+    private final boolean end;
+    private final net.minecraft.core.BlockPos node;
     private String message="输入相对当前值的调整量";
-    StationGeometryScreen(Screen parent,StationSpan span){super(Component.literal("设施位置与角度"));this.parent=parent;this.span=span;}
+    StationGeometryScreen(Screen parent,StationSpan span,net.minecraft.core.BlockPos node){super(Component.literal("设施位置与角度"));this.parent=parent;this.span=span;this.node=node;this.end=span.nodeB().equals(node);}
     @Override protected void init(){
         int x=width/2,y=height/2-70;
-        addRenderableWidget(Button.builder(Component.literal(end?"端点 B":"端点 A"),b->{
-            end=!end;b.setMessage(Component.literal(end?"端点 B":"端点 A"));}).bounds(x-95,y-24,190,20).build());
         for(int i=0;i<inputs.length;i++){
             String value=inputs[i]==null?"0":inputs[i].getValue();
             var box=new EditBox(font,x+18,y+i*21,74,18,Component.literal(LABELS[i]));
@@ -30,7 +29,7 @@ final class StationGeometryScreen extends Screen {
     private double value(int i){return Double.parseDouble(inputs[i].getValue().trim());}
     private void apply(){
         try{
-            var edit=new StationAdjust(span.control(),span.save().hashCode(),end,Integer.parseInt(inputs[0].getValue().trim()),value(1),value(2),value(3),value(4),value(5));
+            var edit=new StationAdjust(node,span.control(),span.save().hashCode(),end,Integer.parseInt(inputs[0].getValue().trim()),value(1),value(2),value(3),value(4),value(5));
             edit.geometry(span);PacketDistributor.sendToServer(edit);minecraft.setScreen(null);
         }catch(NumberFormatException ex){message="方向须为整档，其余参数须为数字";}
         catch(IllegalArgumentException ex){message=ex.getMessage();}
@@ -39,7 +38,7 @@ final class StationGeometryScreen extends Screen {
     @Override public void render(GuiGraphics gui,int mx,int my,float tick){
         int x=width/2,y=height/2-70;
         gui.fill(x-106,y-45,x+106,y+174,0xf0232a30);
-        gui.drawCenteredString(font,title,x,y-39,0xffffff);
+        gui.drawCenteredString(font,title,x,y-39,0xffffff);gui.drawCenteredString(font,(end?"B  ":"A  ")+node.toShortString(),x,y-21,0xe0e0e0);
         for(int i=0;i<LABELS.length;i++)gui.drawString(font,LABELS[i],x-91,y+i*21+5,0xffffff);
         gui.drawCenteredString(font,message,x,y+133,0xffe3ba);
         super.render(gui,mx,my,tick);

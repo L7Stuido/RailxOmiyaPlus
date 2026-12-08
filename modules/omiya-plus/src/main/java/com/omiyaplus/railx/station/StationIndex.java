@@ -13,11 +13,38 @@ public final class StationIndex {
     private final Map<Long,Set<StationSpan>> nearby=new HashMap<>();
     private final Map<BlockPos,Map<Integer,List<Piece>>> treads=new HashMap<>();
     private record Piece(AABB bounds,VoxelShape shape){}
+    private final Map<BlockPos,LinkedHashSet<BlockPos>> incident=new HashMap<>();
+    private final Map<Long,Set<BlockPos>> byChunk=new HashMap<>();
+    public boolean hasNode(BlockPos node){return incident.containsKey(node);}
+    public StationSpan firstLink(BlockPos node){
+        var ids=incident.get(node);return ids==null?null:spans.get(ids.getFirst());
+    }
+    public List<StationSpan> links(BlockPos node){
+        var ids=incident.get(node);return ids==null?List.of():ids.stream().map(spans::get).toList();
+    }
+    public Set<BlockPos> nodesIn(long chunk){return byChunk.getOrDefault(chunk,Set.of());}
+    public BlockPos freeKey(BlockPos preferred){
+        BlockPos key=preferred;
+        while(spans.containsKey(key))key=key.east();
+        return key;
+    }
+    private void attach(BlockPos pos,BlockPos id){
+        incident.computeIfAbsent(pos,k->new LinkedHashSet<>()).add(id);
+        byChunk.computeIfAbsent(net.minecraft.world.level.ChunkPos.asLong(pos),k->new HashSet<>()).add(pos);
+    }
+    private void detach(BlockPos pos,BlockPos id){
+        var ids=incident.get(pos);
+        if(ids==null||!ids.remove(id)||!ids.isEmpty())return;
+        incident.remove(pos);
+        long chunk=net.minecraft.world.level.ChunkPos.asLong(pos);
+        var nodes=byChunk.get(chunk);nodes.remove(pos);if(nodes.isEmpty())byChunk.remove(chunk);
+    }
     public Collection<StationSpan> near(BlockPos p){return nearby.getOrDefault(SectionPos.asLong(p),Set.of());}
     public Collection<StationSpan> all(){return Collections.unmodifiableCollection(spans.values());}
     public StationSpan get(BlockPos pos){return spans.get(pos);}
     public void remove(BlockPos pos){
-        if(spans.remove(pos)==null)return;
+        var removed=spans.remove(pos);if(removed==null)return;
+        detach(removed.nodeA(),pos);detach(removed.nodeB(),pos);
         treads.remove(pos);
         nearby.values().removeIf(list->{list.removeIf(s->s.control().equals(pos));return list.isEmpty();});
     }
@@ -25,6 +52,7 @@ public final class StationIndex {
         if(s.equals(get(s.control())))return;
         if(spans.size()>=1024 && get(s.control())==null)throw new IllegalArgumentException("设施数量已达上限");
         remove(s.control());spans.put(s.control(),s);
+        attach(s.nodeA(),s.control());attach(s.nodeB(),s.control());
         if(s.kind()==StationSpan.Kind.CANOPY)return;
         var axis=s.along();int n=s.modules();
         for(int i=0;i<n;i++){
@@ -54,11 +82,11 @@ public final class StationIndex {
     }
     // Clip the oriented footprint into narrow X strips; diagonal stairs keep a walkable edge.
     private void strip(List<Piece> out,StationSpan s,double start,double end,double left,double right,double bottom,double top){
-        if(s.cant()!=0 && right-left>.25){
+        if((s.cant()!=0||s.cantB()!=0) && right-left>.25){
             for(double band=left;band<right;band+=.25)strip(out,s,start,end,band,Math.min(right,band+.25),bottom,top);
             return;
         }
-        double tilt=s.crossRise((left+right)*.5);
+        double tilt=s.crossRise((left+right)*.5,(start+end)*.5/s.run());
         bottom+=tilt;top+=tilt;
         Vec3 u=s.along(),v=new Vec3(u.z,0,-u.x);
         Vec3[] p={s.a().add(u.scale(start)).add(v.scale(left)),s.a().add(u.scale(end)).add(v.scale(left)),

@@ -23,6 +23,7 @@ public final class OmiyaPlusMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+		if (mixinClassName.endsWith(".IrisStationShadows")) return hasVersion("iris", "1.8.14-beta.1+mc1.21.1");
 		if (mixinClassName.endsWith(".LittleTilesCompileEndMixin"))
 			return hasVersion("littletiles", "1.6.0-pre242");
 		if (mixinClassName.endsWith(".ElectroEnergeticsWireVisualMixin"))

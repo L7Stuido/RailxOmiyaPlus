@@ -18,6 +18,8 @@ public final class PlatformData extends SavedData {
     public final Map<UUID,String> deckModels=new HashMap<>();
     public final com.omiyaplus.railx.station.StationIndex stations=new com.omiyaplus.railx.station.StationIndex();
     public void stationChanged(ServerLevel level){decks.sync(index,deckWidths);com.omiyaplus.railx.station.CanopyLights.sync(level);revision++;setDirty();PlatformServer.dirty(level);}
+    public final LinkedHashSet<Long> pendingStationChunks=new LinkedHashSet<>();
+    public final Set<BlockPos> retiredStationNodes=new HashSet<>();
     private long revision;
     public static PlatformData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new Factory<>(PlatformData::new,PlatformData::load),"railxomiyaplus_platforms");
@@ -49,7 +51,7 @@ public final class PlatformData extends SavedData {
     }
     public CompoundTag snapshot() { return save(new CompoundTag(),null); }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider provider) {
-        tag.putInt("Version",2);tag.putLong("Revision",revision);ListTag list=new ListTag();
+        tag.putLongArray("RetiredStationNodes",retiredStationNodes.stream().mapToLong(BlockPos::asLong).toArray());tag.putInt("Version",2);tag.putLong("Revision",revision);ListTag list=new ListTag();
         curves.values().forEach(c->list.add(c.save()));tag.put("Curves",list);tag.put("StationFacilities",stations.save());var skins=new CompoundTag();deckModels.forEach((id,skin)->skins.putString(id.toString(),skin));tag.put("DeckModels",skins);var widths=new CompoundTag();deckWidths.forEach((id,w)->widths.putDouble(id.toString(),w));tag.put("DeckWidths",widths);return tag;
     }
     public static PlatformData load(CompoundTag tag,HolderLookup.Provider provider) {
@@ -63,6 +65,7 @@ public final class PlatformData extends SavedData {
         }
         var skins=tag.getCompound("DeckModels");for(var id:data.curves.keySet())if(skins.contains(id.toString()))data.deckModels.put(id,skins.getString(id.toString()));
         var widths=tag.getCompound("DeckWidths");data.deckModels.keySet().forEach(id->data.deckWidths.put(id,widths.getDouble(id.toString())));data.decks.sync(data.index,data.deckWidths);
+        for(long pos:tag.getLongArray("RetiredStationNodes"))data.retiredStationNodes.add(BlockPos.of(pos));
         data.stations.load(tag.getList("StationFacilities",Tag.TAG_COMPOUND));
         data.revision=tag.getLong("Revision");return data;
     }

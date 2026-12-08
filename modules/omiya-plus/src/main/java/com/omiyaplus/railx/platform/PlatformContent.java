@@ -33,7 +33,7 @@ public final class PlatformContent {
     public static final DeferredBlock<com.omiyaplus.railx.station.CanopyRoofBlock> CANOPY_ROOF=BLOCKS.register("canopy_roof",
         ()->new com.omiyaplus.railx.station.CanopyRoofBlock(BlockBehaviour.Properties.of().noCollission().forceSolidOn().noOcclusion()
             .replaceable().noLootTable().pushReaction(PushReaction.BLOCK)));
-    public static final DeferredBlock<com.omiyaplus.railx.station.StationControl> STATION_CONTROL=BLOCKS.register("station_control",()->new com.omiyaplus.railx.station.StationControl(BlockBehaviour.Properties.of().strength(1).noOcclusion().pushReaction(PushReaction.BLOCK)));
+    public static final DeferredBlock<com.omiyaplus.railx.station.StationControl> STATION_CONTROL=BLOCKS.register("station_control",()->new com.omiyaplus.railx.station.StationControl(BlockBehaviour.Properties.of().strength(1).dynamicShape().noOcclusion().pushReaction(PushReaction.BLOCK)));
     private static DeferredItem<com.omiyaplus.railx.station.StationTool> tool(com.omiyaplus.railx.station.StationSpan.Kind kind){
         return ITEMS.register("station_"+kind.name().toLowerCase(java.util.Locale.ROOT),()->new com.omiyaplus.railx.station.StationTool(kind));
     }

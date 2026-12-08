@@ -1,1 +1,22 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "railxomiyaplus:item/platform_screen_door"}}
+{
+  "parent": "minecraft:block/block",
+  "loader": "railxomiyaplus:station_item",
+  "builtin": "builtin:middle",
+  "textures": {
+    "particle": "railxomiyaplus:item/door_palette"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        205,
+        0
+      ],
+      "scale": [
+        1.07,
+        1.07,
+        1.07
+      ]
+    }
+  }
+}

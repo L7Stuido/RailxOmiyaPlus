@@ -28,7 +28,8 @@ import java.util.*;
 public final class StationScreen extends Screen {
     static boolean changed;
     private final BlockPos node;
-    private final StationSpan span;
+    private StationSpan span;
+    private final List<StationSpan> links;
     private final List<UUID> curves;
     private int selected;
     private String initial,draft,label;
@@ -37,7 +38,7 @@ public final class StationScreen extends Screen {
     private StationScreen(BlockPos pos){
         super(Component.literal("车站设施模型"));node=pos;
         var mc=Minecraft.getInstance();
-        span=PlatformClientState.stations.get(pos);
+        links=PlatformClientState.stations.links(pos);span=links.isEmpty()?null:links.getFirst();
         var idx=PlatformClientState.get(mc.level.dimension().location().toString());
         curves=idx==null?List.of():idx.geometries().stream().filter(g->g.curve.touches(pos)).map(g->g.curve.id()).toList();
         reset();
@@ -45,17 +46,19 @@ public final class StationScreen extends Screen {
     private UUID curve(){return span==null&&!curves.isEmpty()?curves.get(selected):null;}
     private void reset(){initial=span!=null?span.model():PlatformClientState.deckModels.getOrDefault(curve(),"");draft=initial;
         reversed=span!=null&&span.reverse();label=draft.isEmpty()?"内置模型":draft.substring(0,12);changed=true;}
-    static StationSpan preview(StationSpan s){return Minecraft.getInstance().screen instanceof StationScreen ui && s.control().equals(ui.node)?s.appearance(ui.draft,ui.reversed):s;}
+    static StationSpan preview(StationSpan s){return Minecraft.getInstance().screen instanceof StationScreen ui && ui.span!=null&&s.control().equals(ui.span.control())?s.appearance(ui.draft,ui.reversed):s;}
     static String deckPreview(UUID curve,String model){return Minecraft.getInstance().screen instanceof StationScreen ui && curve.equals(ui.curve())?ui.draft:model;}
     @Override protected void init(){
         int top=40;
         button(top,"导入 .bbmodel…",this::pick);button(top+24,"内置模型",()->{draft="";label="内置模型";changed=true;});
         if(span!=null&&span.kind()==StationSpan.Kind.ESCALATOR)button(top+48,reversed?"下行":"上行",()->{reversed=!reversed;changed=true;rebuildWidgets();});
+        if(links.size()>1)button(top+96,"设施 "+(selected+1)+" / "+links.size(),()->{
+            selected=(selected+1)%links.size();span=links.get(selected);reset();rebuildWidgets();});
         if(span==null&&curves.size()>1)button(top+48,"连接 "+(selected+1)+" / "+curves.size(),()->{selected=(selected+1)%curves.size();reset();rebuildWidgets();});
-        if(span!=null)button(top+72,"位置与角度",()->minecraft.setScreen(new StationGeometryScreen(this,span)));
+        if(span!=null)button(top+72,"位置与角度",()->minecraft.setScreen(new StationGeometryScreen(this,span,node)));
         button(height-32,"应用",()->{
             if(span==null&&curve()==null)return;
-            PacketDistributor.sendToServer(new StationEdit(node,curve(),initial,draft,reversed,span!=null&&span.reverse()));onClose();});
+            PacketDistributor.sendToServer(new StationEdit(node,span==null?node:span.control(),curve(),initial,draft,reversed,span!=null&&span.reverse()));onClose();});
     }
     private void button(int y,String name,Runnable action){addRenderableWidget(Button.builder(Component.literal(name),b->action.run()).bounds(12,y,110,20).build());}
     private void pick(){Thread.ofPlatform().daemon().name("station-model-picker").start(()->{
@@ -69,7 +72,7 @@ public final class StationScreen extends Screen {
     @Override public void renderBackground(GuiGraphics g,int x,int y,float tick){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         g.fill(131,5,width-4,height-5,0xff374349);g.fill(4,5,130,height-5,0xf0202b30);g.drawString(font,title,12,16,-1,false);
-        g.drawString(font,font.plainSubstrByWidth(label,106),12,136,0xffefd684,false);
+        g.drawString(font,font.plainSubstrByWidth(label,106),12,links.size()>1?160:136,0xffefd684,false);
         String id=draft;
         if(draft.isEmpty()&&span!=null)id=span.appearance("",reversed).asset();
         if(!id.isEmpty())StationRenderer.miniature(g,id,(width+130)/2,height/2,Math.min(width-140,height-48)*zoom,yaw);
@@ -87,10 +90,11 @@ public final class StationScreen extends Screen {
     @Override public boolean mouseDragged(double x,double y,int b,double dx,double dy){if(x>132&&b==0){yaw+=(float)dx;return true;}return super.mouseDragged(x,y,b,dx,dy);}
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){if(x>132){zoom=Math.clamp(zoom+(float)dy*.1f,.35f,2);return true;}return super.mouseScrolled(x,y,dx,dy);}
     @Override public void removed(){changed=true;super.removed();}
-    @SubscribeEvent public static void login(ClientPlayerNetworkEvent.LoggingIn e){StationKeys.send=()->PacketDistributor.sendToServer(new StationKeys(Screen.hasControlDown()));StationControl.editor=p->Minecraft.getInstance().setScreen(new StationScreen(p));}
+    @SubscribeEvent public static void login(ClientPlayerNetworkEvent.LoggingIn e){StationKeys.send=()->PacketDistributor.sendToServer(new StationKeys(Screen.hasControlDown(),Screen.hasControlDown()&&Screen.hasShiftDown()));StationControl.editor=p->Minecraft.getInstance().setScreen(new StationScreen(p));}
     @SubscribeEvent public static void hideHand(RenderHandEvent e){if(Minecraft.getInstance().screen instanceof StationScreen)e.setCanceled(true);}
     @SubscribeEvent public static void platform(PlayerInteractEvent.RightClickBlock e){
-        if(!e.getLevel().isClientSide||!Screen.hasAltDown()||!AllItems.WRENCH.isIn(e.getItemStack())||!(e.getLevel().getBlockState(e.getPos()).getBlock() instanceof PlatformBlock))return;
+        if(!e.getLevel().isClientSide||!Screen.hasAltDown()||!AllItems.WRENCH.isIn(e.getItemStack())||
+            !(e.getLevel().getBlockState(e.getPos()).getBlock() instanceof PlatformBlock)||PlatformClientState.stations.hasNode(e.getPos()))return;
         var ui=new StationScreen(e.getPos());if(ui.curves.isEmpty())return;
         e.setCanceled(true);e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);Minecraft.getInstance().setScreen(ui);
     }
@@ -101,10 +105,10 @@ public final class StationScreen extends Screen {
         var hit=StationTarget.surface(mc.level,mc.player,mc.hitResult instanceof BlockHitResult b?b:null);if(hit==null||hit.getType()!=HitResult.Type.BLOCK)return;
         var tag=StationTool.selection(stack);boolean fine=Screen.hasControlDown();
         var camera=e.getCamera().getPosition();var source=mc.renderBuffers().bufferSource();var output=source.getBuffer(RenderType.lines());var pose=new PoseStack();
-        var cursor=StationTool.floor(hit,fine);
+        boolean sub=fine&&Screen.hasShiftDown();var cursor=StationTool.pick(mc.level,hit,sub);
         Vec3 axis=StationTool.axis(mc.player.getLookAngle(),fine);
         if(!tag.isEmpty()&&tool.kind!=StationSpan.Kind.CANOPY){
-            var first=StationSpan.vec(tag,"P");cursor=StationTool.endpoint(tool,first,hit,fine);
+            var first=StationSpan.vec(tag,"P");cursor=StationTool.endpoint(tool,first,hit,mc.level,fine,sub);
             axis=StationTool.axis(cursor.subtract(first),fine);
         }
         var anchor=cursor.subtract(camera);line(output,pose,anchor.subtract(axis.scale(.8)),anchor.add(axis.scale(.8)),.63f,.86f,1);
@@ -113,7 +117,7 @@ public final class StationScreen extends Screen {
             source.endBatch(RenderType.lines());return;
         }
         try{
-            var span=StationTool.plan(tool,tag,hit,mc.player,fine);
+            var span=StationTool.plan(tool,tag,hit,mc.player,fine,sub);
             for(int step=0;step<32;step++){
                 Vec3 a=span.at(step/32d),b=span.at((step+1)/32d);var dir=b.subtract(a).multiply(1,0,1).normalize();
                 var side=new Vec3(dir.z,0,-dir.x).scale(span.halfWidth());
@@ -130,11 +134,14 @@ public final class StationScreen extends Screen {
         var tag=StationTool.selection(mc.player.getMainHandItem());
         if(tool.kind!=StationSpan.Kind.CANOPY&&!tag.isEmpty()&&mc.hitResult instanceof BlockHitResult block){
             var hit=StationTarget.surface(mc.level,mc.player,block);
-            if(hit!=null)look=StationTool.floor(hit,fine).subtract(StationSpan.vec(tag,"P"));
+            if(hit!=null)look=StationTool.endpoint(tool,StationSpan.vec(tag,"P"),hit,mc.level,fine,fine&&Screen.hasShiftDown()).subtract(StationSpan.vec(tag,"P"));
         }
         var axis=StationTool.axis(look,fine);double angle=com.omiyaplus.railx.placement.FineHeading.unsigned(com.omiyaplus.railx.placement.FineHeading.angle(axis));
         String label=com.omiyaplus.railx.placement.FineHeading.label(angle);
-        String text=String.format(Locale.ROOT,"Axis = %s (%.2f°)   %s",label,Math.toDegrees(angle),fine?"Ctrl · 1/16":"方块中心");
+        boolean flight=tool.kind!=StationSpan.Kind.CANOPY&&!tag.isEmpty();
+        double actual=flight?com.omiyaplus.railx.placement.FineHeading.unsigned(com.omiyaplus.railx.placement.FineHeading.angle(look)):angle;
+        if(Math.abs(actual-angle)>1e-5)label="≈ "+label;
+        String text=String.format(Locale.ROOT,"Axis = %s (%.2f°)   %s",label,Math.toDegrees(actual),fine?(Screen.hasShiftDown()?"Ctrl+Shift · 1/16":"Ctrl · 方块中心"):"方块中心");
         var gui=event.getGuiGraphics();gui.drawCenteredString(mc.font,text,gui.guiWidth()/2,gui.guiHeight()-76,0xffffff);
     }
     private static void line(VertexConsumer out,PoseStack pose,Vec3 a,Vec3 b,float r,float g,float blue){

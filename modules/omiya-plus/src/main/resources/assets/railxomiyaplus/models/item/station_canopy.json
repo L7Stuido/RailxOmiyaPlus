@@ -1,1 +1,22 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "minecraft:item/iron_ingot"}}
+{
+  "parent": "minecraft:block/block",
+  "loader": "railxomiyaplus:station_item",
+  "builtin": "station:canopy",
+  "textures": {
+    "particle": "railxomiyaplus:item/station_palette"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        225,
+        0
+      ],
+      "scale": [
+        1.07,
+        1.07,
+        1.07
+      ]
+    }
+  }
+}

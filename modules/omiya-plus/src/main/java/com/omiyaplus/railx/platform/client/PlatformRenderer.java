@@ -20,7 +20,7 @@ import java.util.*;
 /** Curves are baked once into local VBOs. Frames submit matrices, never replay every model face. */
 @EventBusSubscriber(modid=RailxOmiyaPlus.MOD_ID,value=Dist.CLIENT)
 public final class PlatformRenderer {
-    private record Cached(PlatformGeometry geometry,VertexBuffer buffer,int lightHash,int bytes) {}
+    private record Cached(PlatformGeometry geometry,VertexBuffer buffer,int lightHash,int bytes,long lightTick) {}
     private record Upload(VertexBuffer buffer,int bytes) {}
     private record Vertex(double x,double y,double z,float u,float v) {
         Vertex lerp(Vertex b,double f){return new Vertex(x+(b.x-x)*f,y+(b.y-y)*f,z+(b.z-z)*f,(float)(u+(b.u-u)*f),(float)(v+(b.v-v)*f));}
@@ -34,27 +34,38 @@ public final class PlatformRenderer {
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){clear();level=null;PlatformClientState.clear();}
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)return;
+        if(com.omiyaplus.railx.lod.TrackFaceCulling.shadowPass())return;
+        draw(event.getModelViewMatrix(),event.getProjectionMatrix(),event.getFrustum(),event.getCamera().getPosition());
+    }
+    public static void draw(Matrix4f view,Matrix4f projection,net.minecraft.client.renderer.culling.Frustum frustum,Vec3 camera){
         var mc=Minecraft.getInstance();if(mc.level==null)return;
         if(level!=mc.level||reload){clear();level=mc.level;reload=false;}
         var index=PlatformClientState.get(level.dimension().location().toString());if(index==null)return;
         for(var it=meshes.entrySet().iterator();it.hasNext();){var entry=it.next();if(index.geometry(entry.getKey())!=entry.getValue().geometry){entry.getValue().buffer.close();it.remove();}}
-        Vec3 camera=event.getCamera().getPosition();boolean built=false;
+        boolean built=false;
         double range=PlatformRenderConfig.blocks(PlatformRenderConfig.PLATFORM_DISTANCE.get(),mc.options.renderDistance().get());
         var renderType=RenderType.solid();renderType.setupRenderState();
         try{
             for(var geometry:index.geometries()){
-                if(geometry.bounds.distanceToSqr(camera)>range*range||!event.getFrustum().isVisible(geometry.bounds))continue;
+                if(geometry.bounds.distanceToSqr(camera)>range*range||!frustum.isVisible(geometry.bounds))continue;
                 var cached=meshes.get(geometry.curve.id());
-                int light=cached==null?lightHash(geometry):(level.getGameTime()%20==0?lightHash(geometry):cached.lightHash);
-                if((cached==null||cached.lightHash!=light)&&!built){
-                    if(cached!=null)cached.buffer.close();
-                    var upload=bake(geometry);cached=new Cached(geometry,upload.buffer,light,upload.bytes);meshes.put(geometry.curve.id(),cached);built=true;
+                long tick=level.getGameTime();
+                if(!built&&(cached==null||tick-cached.lightTick>=20)){
+                    int light=lightHash(geometry);
+                    if(cached!=null&&light==cached.lightHash){
+                        cached=new Cached(geometry,cached.buffer,light,cached.bytes,tick);
+                    }else{
+                        var upload=bake(geometry);
+                        if(cached!=null)cached.buffer.close();
+                        cached=new Cached(geometry,upload.buffer,light,upload.bytes,tick);built=true;
+                    }
+                    meshes.put(geometry.curve.id(),cached);
                 }
                 if(cached==null)continue;
                 // The stage's entity PoseStack is identity. drawWithShader does not apply
                 // RenderSystem's view stack: explicitly use the camera model-view once.
-                Matrix4f pose=PlatformRenderTransform.modelView(event.getModelViewMatrix(),geometry.curve.a(),camera);
-                cached.buffer.bind();cached.buffer.drawWithShader(pose,event.getProjectionMatrix(),GameRenderer.getRendertypeSolidShader());
+                Matrix4f pose=PlatformRenderTransform.modelView(view,geometry.curve.a(),camera);
+                cached.buffer.bind();cached.buffer.drawWithShader(pose,projection,com.mojang.blaze3d.systems.RenderSystem.getShader());
             }
         }finally{VertexBuffer.unbind();renderType.clearRenderState();}
         long bytes=meshes.values().stream().mapToLong(Cached::bytes).sum();

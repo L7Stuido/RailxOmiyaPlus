@@ -24,19 +24,19 @@ public final class StationRideCheck {
     private static double stopped;
     private static final BlockPos GRID=new BlockPos(-2,118,0);
     private static final BlockPos FINE=GRID.south(2);
-    private static void pick(Minecraft mc,BlockPos root,boolean fine){
+    private static void pick(Minecraft mc,BlockPos root,boolean fine,boolean subBlock){
         var previous=StationKeys.send;
-        StationKeys.send=()->net.neoforged.neoforge.network.PacketDistributor.sendToServer(new StationKeys(fine));
+        StationKeys.send=()->net.neoforged.neoforge.network.PacketDistributor.sendToServer(new StationKeys(fine,subBlock));
         try{
             mc.gameMode.useItemOn(mc.player,net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.phys.BlockHitResult(
-                new Vec3(root.getX()+.25,root.getY(),root.getZ()+.75),net.minecraft.core.Direction.UP,root.below(),false));
+                new Vec3(root.getX()+.25,root.getY(),root.getZ()+.75),net.minecraft.core.Direction.UP,mc.level.getBlockState(root).is(PlatformContent.STATION_CONTROL.get())?root:root.below(),false));
         }finally{StationKeys.send=previous;}
     }
     private static void click(Minecraft mc,String name){
         for(var child:mc.screen.children())if(child instanceof net.minecraft.client.gui.components.Button b&&b.getMessage().getString().equals(name)){b.onPress();return;}
         throw new AssertionError("Missing button "+name);
     }
-    static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);System.out.println("V45_CHECK "+label);}
+    static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);System.out.println("V46_CHECK "+label);}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var mc=Minecraft.getInstance();var server=mc.getSingleplayerServer();
         if(!Boolean.getBoolean("omiya.stationRide")||mc.player==null||server==null)return;
@@ -44,10 +44,20 @@ public final class StationRideCheck {
         if(mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen)mc.setScreen(null);
         if(tick==495||tick==555||tick==615)Screenshot.grab(mc.gameDirectory,tick==495?"roof-night.png":tick==555?"stairs-side.png":"roof-under.png",mc.getMainRenderTarget(),c->{});
         try{
-            if(tick==687)pick(mc,GRID,false);
-            if(tick==706)pick(mc,GRID.south(3),false);
-            if(tick==735)pick(mc,FINE,true);
-            if(tick==754)pick(mc,FINE.south(2),true);
+            if(tick==687)pick(mc,GRID,true,false);
+            if(tick==706)pick(mc,GRID.south(3),false,false);
+            if(tick==734)mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(mc.player,
+                net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY));
+            if(tick==755)mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(mc.player,
+                net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
+            if(tick==735)pick(mc,FINE,true,true);
+            if(tick==754)pick(mc,FINE.south(2),true,true);
+            if(tick==768)pick(mc,FINE,true,false);
+            if(tick==778)pick(mc,FINE.east(3),true,false);
+            if(tick==843)pick(mc,FINE.south(2),false,false);
+            if(tick==852)pick(mc,FINE.south(2).east(2),true,false);
+            if(tick==863)pick(mc,FINE,false,false);
+            if(tick==872)pick(mc,FINE.west(2),false,false);
             if(tick==789)mc.gameMode.useItemOn(mc.player,net.minecraft.world.InteractionHand.MAIN_HAND,
                 new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(FINE),net.minecraft.core.Direction.UP,FINE,false));
             if(tick==795)click(mc,"位置与角度");
@@ -57,7 +67,7 @@ public final class StationRideCheck {
                 check(i==6,"six wrench adjustments");
                 click(mc,"应用");
             }
-        }catch(Throwable ex){ex.printStackTrace();System.out.println("V45_RIDE_FAIL");mc.stop();return;}
+        }catch(Throwable ex){ex.printStackTrace();System.out.println("V46_RIDE_FAIL");mc.stop();return;}
         server.execute(()->{try{
             var p=server.getPlayerList().getPlayer(id);if(p==null)return;
             var level=p.serverLevel();var data=PlatformData.get(level);
@@ -86,7 +96,7 @@ public final class StationRideCheck {
             if(tick==45){Vec3 start=ride.a().subtract(ride.along().scale(.45));p.teleportTo(level,start.x,start.y+.10,start.z,0,0);}
             double distance=ride==null?0:p.position().subtract(ride.a()).dot(ride.along());
             if(tick==90){
-                System.out.println("V45_UP "+p.position()+" along="+distance);
+                System.out.println("V46_UP "+p.position()+" along="+distance);
                 check(distance>.65&&distance<ride.run()-.5,"idle player moved uphill");
                 level.setBlockAndUpdate(ROOT.west(),Blocks.REDSTONE_BLOCK.defaultBlockState());
             }
@@ -96,13 +106,13 @@ public final class StationRideCheck {
                 level.setBlockAndUpdate(ROOT.west(),Blocks.AIR.defaultBlockState());
             }
             if(tick==255){
-                System.out.println("V45_TOP "+p.position()+" along="+distance);
+                System.out.println("V46_TOP "+p.position()+" along="+distance);
                 check(distance>=ride.run()&&p.getY()>=ride.b().y-.1,"idle player reached upper landing");
                 data.stations.put(ride.appearance("",true));data.stationChanged(level);
                 var start=ride.b().add(ride.along().scale(.45));p.teleportTo(level,start.x,start.y+.08,start.z,0,0);
             }
             if(tick==440){
-                System.out.println("V45_DOWN "+p.position()+" along="+distance);
+                System.out.println("V46_DOWN "+p.position()+" along="+distance);
                 check(distance<0&&p.getY()<ride.a().y+.35,"idle player returned to lower landing");
                 level.setRainLevel(1);
                 check(!level.isRainingAt(UNDER)&&level.isRainingAt(UNDER.west(6)),"rain blocked under curve and falls outside edge");
@@ -121,21 +131,42 @@ public final class StationRideCheck {
                 for(var node:new BlockPos[]{GRID,FINE}){level.setBlockAndUpdate(node,Blocks.AIR.defaultBlockState());data.stations.remove(node);}
                 p.teleportTo(level,-1.5,118,-.5,0,0);p.getAbilities().flying=true;p.onUpdateAbilities();}
             if(tick==725){
-                var span=data.stations.get(GRID);check(span!=null&&span.a().equals(Vec3.atBottomCenterOf(GRID)),"normal click snaps to block center");
+                var span=data.stations.get(GRID);check(span!=null&&span.a().equals(Vec3.atBottomCenterOf(GRID))&&span.b().equals(Vec3.atBottomCenterOf(GRID.south(3))),"Ctrl-only start and default end snap to block centers");
                 p.teleportTo(level,-1.5,118,1.5,0,0);
             }
             if(tick==774){var span=data.stations.get(FINE);
-                check(span!=null&&Math.abs(span.a().x-FINE.getX()-.25)<.001&&Math.abs(span.b().z-FINE.getZ()-2.75)<.001,"Ctrl packet preserves sub-block picks");
+                check(span!=null&&Math.abs(span.a().x-FINE.getX()-.25)<.001&&Math.abs(span.b().z-FINE.getZ()-2.75)<.001,"Ctrl+Shift preserves both sub-block picks");
+                }
+            if(tick==785){
+                check(data.stations.links(FINE).size()==2,"continued from first node and shared endpoint");
                 p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,com.simibubi.create.AllItems.WRENCH.asStack());}
             if(tick==830){var span=data.stations.get(FINE);
-                check(span!=null&&span.cant()==2&&Math.abs(span.b().y-FINE.getY()-.25)<.001&&Math.abs(span.b().x-FINE.getX()-.375)<.001,
+                check(span!=null&&span.cant()==2&&Math.abs(span.a().y-FINE.getY()-.25)<.001&&Math.abs(span.a().x-FINE.getX()-.375)<.001,
                     "wrench screen saves adjusted endpoint on server");
+                for(var linked:data.stations.links(FINE)){
+                    check(linked.pointAt(FINE).distanceToSqr(span.a())<1e-9 && linked.cantB()==0,"shared point moved and opposite end kept its roll");
+                }
+                var high=ride.nodeB();
+                var reversed=ride.withNodes(high,ride.nodeA(),high).save();
+                reversed.remove("NodeA");reversed.remove("NodeB");reversed.remove("CantB");
+                var legacy=StationSpan.read(reversed);
+                check(legacy.nodeB().equals(high)&&legacy.nodeA().equals(ride.nodeA()),"legacy descending escalator recovers original upper node");
+                p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.item.ItemStack(PlatformContent.CANOPY.get()));
+                p.teleportTo(level,-1.5,118,3.5,0,0);
+            }
+            if(tick==885){
+                check(data.stations.links(FINE.south(2)).size()==2,"continued from far endpoint");
+                check(data.stations.links(FINE).size()==3,"three branches share edited node");
+                var neighbor=FINE.south(2).east(2);
+                level.removeBlock(FINE,false);
+                check(data.stations.links(FINE).isEmpty()&&data.stations.links(FINE.south(2)).size()==1
+                    &&level.getBlockState(neighbor).is(PlatformContent.STATION_CONTROL.get()),"remove shared node preserves onward branch");
                 for(var placed:java.util.List.copyOf(data.stations.all())){
                     data.stations.remove(placed.control());
                     if(level.getBlockState(placed.control()).is(PlatformContent.STATION_CONTROL.get()))level.setBlockAndUpdate(placed.control(),Blocks.AIR.defaultBlockState());
                 }
                 data.stationChanged(level);
-                System.out.println("V45_RIDE_PASS");mc.execute(mc::stop);}
-        }catch(Throwable ex){ex.printStackTrace();System.out.println("V45_RIDE_FAIL");mc.execute(mc::stop);}});
+                System.out.println("V46_RIDE_PASS");mc.execute(mc::stop);}
+        }catch(Throwable ex){ex.printStackTrace();System.out.println("V46_RIDE_FAIL");mc.execute(mc::stop);}});
     }
 }

@@ -12,6 +12,7 @@ import java.util.*;
 /** Virtual decks and horizontal landings are selectable even where the world block is air. */
 public final class StationTarget {
     public static BlockHitResult surface(Level level,Player p,BlockHitResult normal){
+        if(normal!=null&&normal.getType()==HitResult.Type.BLOCK&&(StationTool.index(level).hasNode(normal.getBlockPos())||level.getBlockState(normal.getBlockPos()).getBlock() instanceof StationControl))return normal;
         Vec3 eye=p.getEyePosition(),look=p.getLookAngle();
         if(look.y>=-.001)return normal;
         double distance=p.blockInteractionRange();
