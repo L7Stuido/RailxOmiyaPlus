@@ -125,7 +125,7 @@ public final class DoorPaths {
             boolean mirrored=mirrors.getOrDefault(d.id,d.mirrored);
             if(mirrored==d.mirrored){result.add(d);continue;}
             var next=new DoorInstance(d.id,d.curve,d.parameter,d.reversed,d.end,d.origin,d.along,d.model,mirrored);
-            next.motion=d.motion;result.add(next);
+            next.motion=next.model.equals(d.model)?d.motion:d.motion.copyScalar();result.add(next);
         }
         return List.copyOf(result);
     }

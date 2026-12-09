@@ -24,11 +24,12 @@ import org.joml.Vector3f;
 @EventBusSubscriber(modid="railxomiyaplus", value=Dist.CLIENT, bus=EventBusSubscriber.Bus.MOD)
 public final class StationItemGeometry extends SimpleUnbakedGeometry<StationItemGeometry> {
     private final String builtin;
-    private StationItemGeometry(String builtin) { this.builtin=builtin; }
+    private final boolean glass;
+    private StationItemGeometry(String builtin, boolean glass) { this.builtin=builtin;this.glass=glass; }
 
     @SubscribeEvent public static void loaders(ModelEvent.RegisterGeometryLoaders event) {
         event.register(ResourceLocation.fromNamespaceAndPath("railxomiyaplus","station_item"),
-            (IGeometryLoader<StationItemGeometry>)(json,context)->new StationItemGeometry(json.get("builtin").getAsString()));
+            (IGeometryLoader<StationItemGeometry>)(json,context)->new StationItemGeometry(json.get("builtin").getAsString(),json.has("glass")&&json.get("glass").getAsBoolean()));
     }
 
     @Override protected void addQuads(IGeometryBakingContext owner, IModelBuilder<?> builder, ModelBaker baker,
@@ -38,12 +39,14 @@ public final class StationItemGeometry extends SimpleUnbakedGeometry<StationItem
         var center=bounds.getCenter().toVector3f();
         float scale=(float)(.96/Math.max(bounds.getXsize(), Math.max(bounds.getYsize(),bounds.getZsize())));
         var poses=model.pose(0);
-        var sprite=sprites.apply(owner.getMaterial("particle"));
         var quad=new QuadBakingVertexConsumer();
-        quad.setSprite(sprite);
         quad.setShade(true);
         for(var batch:DoorRenderer.compile(model).entrySet()) {
-            var pose=poses[batch.getKey().bone()];
+            var key=batch.getKey();
+            if(key.translucent()!=glass)continue;
+            var sprite=sprites.apply(owner.getMaterial(key.texture()==0?"particle":"layer"+key.texture()));
+            quad.setSprite(sprite);
+            var pose=poses[key.bone()];
             var vertices=batch.getValue();
             for(int i=0;i<vertices.size();i++) {
                 var vertex=vertices.get(i);

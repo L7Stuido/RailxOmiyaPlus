@@ -11,8 +11,10 @@ public record DoorConfig(double spacing,double lateral,double height,double marg
                       boolean reverse,double flashHz,String endModel,String middleModel,String openSound,String closeSound){
         this(spacing,lateral,height,margin,shift,reverse,flashHz,endModel,middleModel,openSound,closeSound,0);
     }
-    public static final DoorConfig DEFAULT = new DoorConfig(6,.72,0,3,0,false,2,
-        "builtin:end","builtin:middle","","");
+    public static final String SS43_END="builtin:ss43_end", SS43_END2="builtin:ss43_end2", SS43_MIDDLE="builtin:ss43_middle";
+    public static final DoorConfig DEFAULT = new DoorConfig(5,.72,0,2.5,0,false,2,
+        SS43_END,SS43_MIDDLE,"","");
+    static boolean pairedEnd(String id){return SS43_END.equals(id)||SS43_END2.equals(id);}
     public DoorConfig {
         range(spacing,.5,16); range(lateral,-.95,.95); range(height,-.02,2);
         range(margin,0,16); range(shift,-16,16); range(flashHz,.5,5);
@@ -24,7 +26,7 @@ public record DoorConfig(double spacing,double lateral,double height,double marg
     }
     public static void asset(String id,boolean sound) {
         if(!(sound&&id.isEmpty())&&!id.matches("[a-f0-9]{64}")&&
-            !( !sound&&(id.equals("builtin:end")||id.equals("builtin:middle"))))
+            !( !sound&&(id.equals("builtin:end")||id.equals("builtin:middle")||pairedEnd(id)||SS43_MIDDLE.equals(id))))
             throw new IllegalArgumentException("无效的资源编号");
     }
     public CompoundTag save() {

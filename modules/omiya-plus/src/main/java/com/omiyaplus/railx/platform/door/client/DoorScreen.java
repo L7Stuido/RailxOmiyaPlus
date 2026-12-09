@@ -85,7 +85,7 @@ public final class DoorScreen extends Screen {
             button(labels[i],right+8,y,160,()->chooseFile(target));
             boxes[i]=field(right+8,y+23,132,resourceLabels[i]);boxes[i].setEditable(false);
             button("复位",right+142,y+23,26,()->{
-                resourceIds[target]=target<2?(target==0?"builtin:end":"builtin:middle"):"";
+                resourceIds[target]=target<2?(target==0?DoorConfig.DEFAULT.endModel():DoorConfig.DEFAULT.middleModel()):"";
                 resourceLabels[target]=assetLabel(resourceIds[target],target);assetField(target).setValue(resourceLabels[target]);invalidate();});
             boxes[i].setTooltip(Tooltip.create(text(i<2?"点击上方按钮选择 .bbmodel（支持 cube / mesh）":"点击上方按钮选择 OGG 音频；留空则静音")));
         }
@@ -103,7 +103,7 @@ public final class DoorScreen extends Screen {
         invalidate();setFocused(null);
     }
     private static Component text(String s){return Component.literal(s==null?"":s);}
-    private static String assetLabel(String id,int slot){return id.isEmpty()?"未设置音频":id.equals("builtin:end")?"内置端门":id.equals("builtin:middle")?"内置中间门":slot<2?"已导入模型":"已导入音频";}
+    private static String assetLabel(String id,int slot){return id.isEmpty()?"未设置音频":id.equals(DoorConfig.SS43_END)?"内置端侧组":id.equals(DoorConfig.SS43_MIDDLE)?"内置中段":id.equals("builtin:end")?"旧版端门":id.equals("builtin:middle")?"旧版中间门":slot<2?"已导入模型":"已导入音频";}
     private EditBox assetField(int slot){return switch(slot){case 0->end;case 1->middle;case 2->openSound;default->closeSound;};}
     private EditBox field(int x,int y,int w,String value){
         var b=new EditBox(font,x,y,w,18,text("参数"));b.setMaxLength(128);b.setValue(value);addRenderableWidget(b);return b;

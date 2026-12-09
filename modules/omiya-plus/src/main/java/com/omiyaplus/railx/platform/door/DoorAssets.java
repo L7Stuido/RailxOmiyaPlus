@@ -25,7 +25,7 @@ public final class DoorAssets {
         catch(Exception e){throw new IllegalStateException(e);}
     }
     public static void builtins(){
-        for(String type:List.of("end","middle")){
+        for(String type:List.of("end","middle","ss43_middle","ss43_end","ss43_end2")){
             String id="builtin:"+type;if(MODELS.containsKey(id))continue;
             try(var in=DoorAssets.class.getResourceAsStream("/assets/railxomiyaplus/platform_doors/"+type+".bbmodel")){
                 if(in==null)throw new IllegalStateException("Missing built-in door "+type);

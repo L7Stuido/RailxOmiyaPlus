@@ -20,8 +20,9 @@ class DoorEndMirrorTest {
         var flip=DoorPaths.reposition(curves,doors,reversed());
         assertFalse(flip.getFirst().mirrored);assertTrue(flip.getLast().mirrored);
         for(int i:new int[]{0,doors.size()-1}){
-            assertEquals(doors.get(i).world(new Vec3(-1,0,0)),flip.get(i).world(new Vec3(-1,0,0)));
-            assertSame(doors.get(i).motion,flip.get(i).motion);
+            int direction=i==0?1:-1;
+            assertEquals(0,doors.get(i).world(new Vec3(direction,0,0)).distanceTo(flip.get(i).world(new Vec3(-direction,0,0))),1e-8);
+            assertEquals(doors.get(i).motion.phase,flip.get(i).motion.phase,1e-8);
         }
     }
     @Test void xReflectionDoesNotTurnPlatformFacingSideAround(){
@@ -35,9 +36,10 @@ class DoorEndMirrorTest {
         var loaded=DoorInstance.load(d.save());assertTrue(loaded.mirrored);assertEquals(d.world(local),loaded.world(local));
     }
     @Test void oldSavesUpgradeEndsWithoutMovingOrResettingDoors(){
-        var a=line(0,48);var placed=DoorPaths.place(List.of(a),a.start(),DoorConfig.DEFAULT);var old=new ArrayList<DoorInstance>();
+        var a=line(0,48);var legacyConfig=new DoorConfig(6,.72,0,3,0,false,2,"builtin:end","builtin:middle","","");
+        var placed=DoorPaths.place(List.of(a),a.start(),legacyConfig);var old=new ArrayList<DoorInstance>();
         for(var d:placed){var nbt=d.save();nbt.remove("Mirrored");var legacy=DoorInstance.load(nbt);legacy.motion.phase=.4;old.add(legacy);}
-        var updated=DoorPaths.mirrorEnds(List.of(a),old,DoorConfig.DEFAULT);
+        var updated=DoorPaths.mirrorEnds(List.of(a),old,legacyConfig);
         assertTrue(updated.getFirst().mirrored);assertFalse(updated.getLast().mirrored);
         for(int i=0;i<old.size();i++){assertEquals(old.get(i).id,updated.get(i).id);assertEquals(old.get(i).origin,updated.get(i).origin);assertSame(old.get(i).motion,updated.get(i).motion);}
         assertEquals(updated,DoorPaths.mirrorEnds(List.of(a),updated,DoorConfig.DEFAULT));

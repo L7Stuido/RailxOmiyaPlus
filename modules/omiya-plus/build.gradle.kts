@@ -7,7 +7,7 @@ plugins {
 }
 
 val modId = "railxomiyaplus"
-version = "1.0.16-astra0925.46"
+version = "1.0.16-astra0925.47"
 val officialRailx = rootProject.file(providers.gradleProperty("railxOfficialJar").orElse("libs/railx-0.2.0-build.18.jar").get())
 
 base {

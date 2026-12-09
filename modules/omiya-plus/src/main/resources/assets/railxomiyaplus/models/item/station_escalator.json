@@ -1,7 +1,5 @@
 {
   "parent": "minecraft:block/block",
-  "loader": "railxomiyaplus:station_item",
-  "builtin": "station:escalator",
   "textures": {
     "particle": "railxomiyaplus:item/station_palette"
   },
@@ -18,5 +16,32 @@
         1.07
       ]
     }
-  }
+  },
+  "loader": "neoforge:composite",
+  "children": {
+    "body": {
+      "parent": "minecraft:block/block",
+      "loader": "railxomiyaplus:station_item",
+      "builtin": "station:escalator",
+      "glass": false,
+      "render_type": "minecraft:cutout",
+      "textures": {
+        "particle": "railxomiyaplus:item/station_palette"
+      }
+    },
+    "glass": {
+      "parent": "minecraft:block/block",
+      "loader": "railxomiyaplus:station_item",
+      "builtin": "station:escalator",
+      "glass": true,
+      "render_type": "minecraft:translucent",
+      "textures": {
+        "particle": "railxomiyaplus:item/station_palette"
+      }
+    }
+  },
+  "item_render_order": [
+    "body",
+    "glass"
+  ]
 }

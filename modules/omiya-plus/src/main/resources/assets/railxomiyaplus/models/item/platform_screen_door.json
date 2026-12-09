@@ -1,9 +1,10 @@
 {
   "parent": "minecraft:block/block",
   "loader": "railxomiyaplus:station_item",
-  "builtin": "builtin:middle",
+  "builtin": "builtin:ss43_middle",
   "textures": {
-    "particle": "railxomiyaplus:item/door_palette"
+    "particle": "railxomiyaplus:item/screen_door_0",
+    "layer1": "railxomiyaplus:item/screen_door_1"
   },
   "display": {
     "gui": {
@@ -18,5 +19,6 @@
         1.07
       ]
     }
-  }
+  },
+  "render_type": "minecraft:cutout"
 }

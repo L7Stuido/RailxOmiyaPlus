@@ -1,6 +1,7 @@
 package com.omiyaplus.railx.research;
 
 import com.omiyaplus.railx.platform.*;
+import com.omiyaplus.railx.platform.door.*;
 import com.omiyaplus.railx.station.*;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.*;
@@ -22,6 +23,8 @@ public final class StationShadowCheck {
     private static int tick;
     private static final int Y=150;
     private static final double[][] CAMERAS={{-12,159,-21},{-6,154,-9},{-.5,151,1}};
+    private static final boolean MATERIALS=Boolean.getBoolean("omiya.stationMaterials");
+    private static final UUID DOORS=UUID.fromString("00000000-1234-4256-8000-000000000047");
     private static List<ItemStack> items(){
         return List.of(PlatformContent.ITEM.toStack(),PlatformContent.CANOPY.toStack(),PlatformContent.STAIRS.toStack(),
             PlatformContent.ESCALATOR.toStack(),PlatformContent.SCREEN_DOOR_ITEM.toStack());
@@ -68,16 +71,45 @@ public final class StationShadowCheck {
             var pa=new Vec3(-4.5,Y+2,.5);var pb=pa.add(0,0,12);
             data.put(new PlatformCurve(UUID.fromString("00000000-1234-4256-8000-000000000001"),BlockPos.containing(pa),BlockPos.containing(pb),
                 Direction.SOUTH,Direction.SOUTH,0,0,pa,pa.add(0,0,4),pb.add(0,0,-4),pb));
+            if(MATERIALS){
+                var start=new BlockPos(-16,Y,0);var end=start.south(20);
+                var curve=new PlatformCurve(DOORS,start,end,Direction.SOUTH,Direction.SOUTH,0,0);
+                data.put(curve);
+                var group=new DoorGroup(DOORS,start,DoorConfig.DEFAULT);
+                group.doors.addAll(DoorPaths.place(List.of(curve),start,DoorConfig.DEFAULT));
+                DoorData.get(l).put(group);
+            }
             data.stationChanged(l);
         });
         for(int i=0;i<CAMERAS.length;i++){
-            var c=CAMERAS[i];
+            var c=MATERIALS?(i==0?new double[]{18,153,-2}:new double[]{-29,152,8}):CAMERAS[i];
+            boolean escalator=i==0;
             if(at==30+90*i)server.execute(()->{
                 var p=server.getPlayerList().getPlayer(id);
                 double dx=1.5-c[0],dy=150.1-(c[1]+p.getEyeHeight()),dz=5.5-c[2];
+                if(MATERIALS){
+                    dx=(escalator?11.5:-15.5)-c[0];
+                    dy=(escalator?153:152)-c[1]-p.getEyeHeight();
+                    dz=(escalator?5.5:10.5)-c[2];
+                    var doors=DoorData.get(p.serverLevel());
+                    var group=doors.groups.get(DOORS);group.manual=at>=210?1:0;doors.signalsDirty=true;
+                    if(at>=210){group.doors.forEach(d->d.motion.command(true));doors.motionChanged(group);}
+                }
                 p.teleportTo(p.serverLevel(),c[0],c[1],c[2],(float)-Math.toDegrees(Math.atan2(dx,dz)),(float)-Math.toDegrees(Math.atan2(dy,Math.hypot(dx,dz))));
             });
             if(at==115+90*i)Screenshot.grab(mc.gameDirectory,"station-shadow-"+i+".png",mc.getMainRenderTarget(),m->{});
+        }
+        if(MATERIALS&&at==300)server.execute(()->{
+            var p=server.getPlayerList().getPlayer(id);var group=DoorData.get(p.serverLevel()).groups.get(DOORS);
+            boolean open=group.doors.stream().allMatch(d->d.motion.phase>.99);
+            System.out.println("STATION_SS43_OPEN "+open+" models="+group.doors.stream().map(d->d.model).toList());
+        });
+        if(MATERIALS&&at==305){
+            var group=DoorClientState.GROUPS.get(DOORS);
+            if(group==null||group.doors.size()!=4||group.doors.stream().anyMatch(d->d.motion.phase<.99)){
+                System.out.println("STATION_DOOR_SYNC_FAIL");mc.stop();return;
+            }
+            System.out.println("STATION_DOOR_SYNC_PASS");
         }
         if(at==310) {
             for(var stack:items()){

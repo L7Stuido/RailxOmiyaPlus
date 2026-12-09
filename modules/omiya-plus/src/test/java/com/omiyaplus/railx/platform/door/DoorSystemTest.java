@@ -20,12 +20,27 @@ class DoorSystemTest {
         AABB portal=new AABB(-2.2,.1,-.1,-1.6,1.2,.1);
         assertTrue(close.stream().anyMatch(b->b.intersects(portal)));assertFalse(open.stream().anyMatch(b->b.intersects(portal)));
     }
+    @Test void ss43LeftMiddleAndRightOpenTowardsTheirOwnCabinets(){
+        for(String id:List.of(DoorConfig.SS43_END,DoorConfig.SS43_MIDDLE,DoorConfig.SS43_END2)){
+            var model=DoorAssets.model(id);
+            var unit=door(Vec3.ZERO,new Vec3(1,0,0));
+            assertEquals(20,model.ticks(),.001);
+            assertEquals(1.25,model.closedBounds.getYsize(),.01);
+            for(int side:new int[]{-1,1}){
+                double x=side*2.2;
+                var portal=new AABB(x-.04,.3,-.07,x+.04,.8,.07);
+                boolean leaf=id.equals(DoorConfig.SS43_MIDDLE)||(side<0?id.equals(DoorConfig.SS43_END):id.equals(DoorConfig.SS43_END2));
+                assertEquals(leaf,DoorCollision.boxes(unit,model,0,false).stream().anyMatch(b->b.intersects(portal)),id);
+                assertFalse(DoorCollision.boxes(unit,model,1,false).stream().anyMatch(b->b.intersects(portal)),id);
+            }
+        }
+    }
     @Test void continuousSpacingAcrossNodesAndNoDuplicateEndDoors(){
         var a=line(0,24);var b=line(24,48);var ds=DoorPaths.place(List.of(b,a),a.start(),DoorConfig.DEFAULT);
-        assertEquals(8,ds.size());assertEquals(2,ds.stream().filter(d->d.end).count());
-        assertEquals("builtin:end",ds.getFirst().model);assertEquals("builtin:end",ds.getLast().model);
-        assertTrue(ds.subList(1,ds.size()-1).stream().allMatch(d->!d.end&&d.model.equals("builtin:middle")));
-        for(int i=1;i<ds.size();i++)assertEquals(6,ds.get(i).origin.distanceTo(ds.get(i-1).origin),1e-6);
+        assertEquals(9,ds.size());assertEquals(2,ds.stream().filter(d->d.end).count());
+        assertEquals(DoorConfig.SS43_END2,ds.getFirst().model);assertEquals(DoorConfig.SS43_END,ds.getLast().model);
+        assertTrue(ds.subList(1,ds.size()-1).stream().allMatch(d->!d.end&&d.model.equals(DoorConfig.SS43_MIDDLE)));
+        for(int i=1;i<ds.size();i++)assertEquals(5,ds.get(i).origin.distanceTo(ds.get(i-1).origin),1e-6);
         var reverse=DoorPaths.place(List.of(a,b),b.end(),DoorConfig.DEFAULT);
         assertEquals(ds.stream().map(d->d.origin).toList(),reverse.stream().map(d->d.origin).toList());
     }
@@ -37,7 +52,7 @@ class DoorSystemTest {
         assertEquals(3,DoorPaths.paths(List.of(a,b,branch),a.start()).size());
         var placed=DoorPaths.place(List.of(a,b,branch),a.start(),DoorConfig.DEFAULT);
         assertEquals(3,placed.stream().filter(d->d.end).count(),"only real outer ends, never branch junctions");
-        assertTrue(placed.stream().filter(d->!d.end).allMatch(d->d.model.equals("builtin:middle")));
+        assertTrue(placed.stream().filter(d->!d.end).allMatch(d->d.model.equals(DoorConfig.SS43_MIDDLE)));
     }
     @Test void clampStopsAtContactAndRequiresAnOpenEdge(){
         DoorAssets.builtins();var m=DoorAssets.model("builtin:middle");var d=door(Vec3.ZERO,new Vec3(1,0,0));

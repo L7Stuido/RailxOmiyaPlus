@@ -38,7 +38,8 @@ public final class DoorGroup {
     /** Collision-only skeletons precede textures so a joining client never gets an invisible wall. */
     public CompoundTag snapshot(){
         var tag=save();var proxies=new CompoundTag();
-        for(var d:doors)if(!proxies.contains(d.model)){
+        // Both sides ship the complete built-in geometry. Only imported models need a collision proxy.
+        for(var d:doors)if(!d.model.startsWith("builtin:")&&!proxies.contains(d.model)){
             var model=DoorAssets.model(d.model);if(model!=null)proxies.putByteArray(d.model,model.collisionProxy());
         }
         tag.put("CollisionModels",proxies);return tag;
