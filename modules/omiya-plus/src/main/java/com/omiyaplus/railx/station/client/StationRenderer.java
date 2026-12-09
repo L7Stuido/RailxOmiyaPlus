@@ -27,7 +27,7 @@ import java.util.concurrent.*;
 /** Batches static module faces by section and texture. Only nearby tread belts have separate draws. */
 @EventBusSubscriber(modid="railxomiyaplus",value=Dist.CLIENT)
 public final class StationRenderer {
-    private record Part(StationSpan span,PlatformGeometry deck,String id,int i,int count,Vec3 start,Vec3 end){}
+    record Part(StationSpan span,PlatformGeometry deck,String id,int i,int count,Vec3 start,Vec3 end){}
     private record Surface(ResourceLocation texture,boolean glass,boolean lamp,StationSpan belt){}
     private record Batch(Surface surface,VertexBuffer buffer,int vertices){}
     private record Definition(Map<DoorRenderer.Key,List<float[]>> faces,Matrix4f[] pose,DoorModel model){}
@@ -122,7 +122,7 @@ public final class StationRenderer {
             if(Set.of("lower_landing","upper_landing","steps","lighting","services").contains(name))return name;
         }return "";
     }
-    private static Vec3 point(Part p,Vector3f v,String group,AABB modelBounds){
+    static Vec3 point(Part p,Vector3f v,String group,AABB modelBounds){
         if(p.deck!=null){
             double localZ=(v.z-modelBounds.minZ)/Math.max(.001,modelBounds.getZsize());
             double s=(p.i+localZ)*p.deck.length/p.count;
@@ -141,7 +141,12 @@ public final class StationRenderer {
         double finish=1d/32;
         if(group.equals("lower_landing"))return p.start.add(u.scale(v.z)).add(right.scale(v.x)).add(0,v.y+cross+finish,0);
         if(group.equals("upper_landing"))return p.end.add(u.scale(v.z-4)).add(right.scale(v.x)).add(0,v.y-2+cross+finish,0);
-        return p.start.add(u.scale(t*run)).add(right.scale(v.x)).add(0,v.y*rise/2+cross,0);
+        // Keep the fitted cross section of the built-in balustrade at its installed height.
+        // The reference flight rises 2 blocks over 4. Moving treads still meet the real step pitch.
+        double y=s.kind()==StationSpan.Kind.ESCALATOR&&s.model().isEmpty()&&!group.equals("steps")
+            ? t*rise+(v.y-2*t)+finish
+            : v.y*rise/2;
+        return p.start.add(u.scale(t*run)).add(right.scale(v.x)).add(0,y+cross,0);
     }
     private record Samples(int base,int underside,int exterior){}
     private static Samples sample(Part p,Definition def){

@@ -23,6 +23,8 @@ public final class StationShadowCheck {
     private static int tick;
     private static final int Y=150;
     private static final double[][] CAMERAS={{-12,159,-21},{-6,154,-9},{-.5,151,1}};
+    private static final boolean HANDRAILS=Boolean.getBoolean("omiya.stationHandrails");
+    private static final double[] GRADES={.1,.5,.8};
     private static final boolean MATERIALS=Boolean.getBoolean("omiya.stationMaterials");
     private static final UUID DOORS=UUID.fromString("00000000-1234-4256-8000-000000000047");
     private static List<ItemStack> items(){
@@ -63,6 +65,7 @@ public final class StationShadowCheck {
             for(int x=-28;x<=28;x++)for(int z=-26;z<=31;z++)
                 l.setBlockAndUpdate(new BlockPos(x,Y-1,z),Blocks.WHITE_CONCRETE.defaultBlockState());
             var u=new Vec3(0,0,1);
+            if(HANDRAILS)return;
             for(var kind:StationSpan.Kind.values()){
                 var a=new Vec3(1.5+5*kind.ordinal(),Y,.5);
                 var b=a.add(0,kind==StationSpan.Kind.CANOPY?0:5,12);
@@ -83,19 +86,31 @@ public final class StationShadowCheck {
         });
         for(int i=0;i<CAMERAS.length;i++){
             var c=MATERIALS?(i==0?new double[]{18,153,-2}:new double[]{-29,152,8}):CAMERAS[i];
+            int flight=i;
+            if(HANDRAILS)c=new double[]{15.3,Y+3+7.5*GRADES[i],-2.0};
+            final double[] camera=c;
             boolean escalator=i==0;
             if(at==30+90*i)server.execute(()->{
                 var p=server.getPlayerList().getPlayer(id);
-                double dx=1.5-c[0],dy=150.1-(c[1]+p.getEyeHeight()),dz=5.5-c[2];
+                double dx=1.5-camera[0],dy=150.1-(camera[1]+p.getEyeHeight()),dz=5.5-camera[2];
+                if(HANDRAILS){
+                    var level=p.serverLevel();var data=PlatformData.get(level);
+                    var start=new Vec3(.5,Y,.5);var end=start.add(9,15*GRADES[flight],12);
+                    data.stations.put(StationSpan.place(StationSpan.Kind.ESCALATOR,BlockPos.containing(start),start,end,new Vec3(0,0,1),new Vec3(0,0,1),true));
+                    data.stationChanged(level);
+                    dx=5-camera[0];
+                    dy=Y+7.5*GRADES[flight]+.85-camera[1]-p.getEyeHeight();
+                    dz=6.5-camera[2];
+                }
                 if(MATERIALS){
-                    dx=(escalator?11.5:-15.5)-c[0];
-                    dy=(escalator?153:152)-c[1]-p.getEyeHeight();
-                    dz=(escalator?5.5:10.5)-c[2];
+                    dx=(escalator?11.5:-15.5)-camera[0];
+                    dy=(escalator?153:152)-camera[1]-p.getEyeHeight();
+                    dz=(escalator?5.5:10.5)-camera[2];
                     var doors=DoorData.get(p.serverLevel());
                     var group=doors.groups.get(DOORS);group.manual=at>=210?1:0;doors.signalsDirty=true;
                     if(at>=210){group.doors.forEach(d->d.motion.command(true));doors.motionChanged(group);}
                 }
-                p.teleportTo(p.serverLevel(),c[0],c[1],c[2],(float)-Math.toDegrees(Math.atan2(dx,dz)),(float)-Math.toDegrees(Math.atan2(dy,Math.hypot(dx,dz))));
+                p.teleportTo(p.serverLevel(),camera[0],camera[1],camera[2],(float)-Math.toDegrees(Math.atan2(dx,dz)),(float)-Math.toDegrees(Math.atan2(dy,Math.hypot(dx,dz))));
             });
             if(at==115+90*i)Screenshot.grab(mc.gameDirectory,"station-shadow-"+i+".png",mc.getMainRenderTarget(),m->{});
         }
