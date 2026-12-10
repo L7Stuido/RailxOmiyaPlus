@@ -28,6 +28,15 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
         e.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->BoardFaces.reset());
     }
     @Override public AABB getRenderBoundingBox(BoardEntity b){return new AABB(b.getBlockPos()).inflate(b.placement().resized() || !b.placement().gateModel().isEmpty() || Minecraft.getInstance().screen instanceof FixtureScreen?48:6);}
+    @Override public boolean shouldRender(BoardEntity board,net.minecraft.world.phys.Vec3 camera){
+        if(!Fixture.sign(board.fixture()))return BlockEntityRenderer.super.shouldRender(board,camera);
+        // Vanilla loads and draws terrain in chunk columns. A sign at the corner of a
+        // visible chunk, or high on a station roof, must remain visible with that chunk.
+        int radius=Minecraft.getInstance().options.getEffectiveRenderDistance();
+        var viewer=net.minecraft.core.SectionPos.of(BlockPos.containing(camera));
+        var owner=net.minecraft.core.SectionPos.of(board.getBlockPos());
+        return Math.abs(viewer.x()-owner.x())<=radius && Math.abs(viewer.z()-owner.z())<=radius;
+    }
     @Override public boolean shouldRenderOffScreen(BoardEntity b){return b.placement().resized();}
     @Override public void render(BoardEntity b,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         Fixture.Placement preview=Minecraft.getInstance().screen instanceof FixtureScreen editor ? editor.preview(b) : null;
@@ -53,8 +62,7 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
             return;
         }
         pose.pushPose();guidePose(pose,design,preview==null?b.placement():preview);
-        double distance=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(b.getBlockPos().getCenter());
-        boolean english=distance<32*32&&b.design().bilingual()&&b.getLevel().getGameTime()/100%2==1;
+        boolean english=design.bilingual()&&b.getLevel().getGameTime()/100%2==1;
         var dimensions=preview==null?b.placement():preview;
         float sx=dimensions.width16()==0?1:dimensions.width16()/(16f*design.width());
         float sy=dimensions.height16()==0?1:dimensions.height16()/(16f*.58f);

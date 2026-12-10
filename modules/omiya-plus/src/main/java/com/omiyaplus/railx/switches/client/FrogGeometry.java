@@ -68,7 +68,7 @@ public final class FrogGeometry {
             if (anchor != null) {
                 // Identify the unedited piece. Length, visibility and joins may all change independently.
                 long key=guardId(line,base);
-                actual = GuardNetwork.edit(line,base,anchor.plan.guard(key),tracks,plan);
+                actual = GuardNetwork.edit(line,base,anchor.plan.guard(key),tracks,plan,lines);
                 var preview = actual == null ? line : actual;
                 row = new TurnoutScene.GuardRow(anchor.nodeId,key,line.closed(),preview.points().stream().map(GuardNetwork.Point::center).toList());
             }
@@ -138,10 +138,10 @@ public final class FrogGeometry {
         }
         return owners;
     }
-    record Sketch(GuardNetwork.Line line,TurnoutLayout.Piece base,List<TurnoutLayout.Track> tracks,TurnoutLayout.Plan plan){
+    record Sketch(GuardNetwork.Line line,TurnoutLayout.Piece base,List<TurnoutLayout.Track> tracks,TurnoutLayout.Plan plan,List<GuardNetwork.Line> neighbours){
         TurnoutScene.GuardRow preview(TurnoutScene.GuardRow row,com.omiyaplus.railx.switches.GuardPlan.Edit edit){
             var shape=GuardNetwork.edit(line,base,new com.omiyaplus.railx.switches.GuardPlan.Edit(
-                edit.start(),edit.end(),true,edit.a(),edit.b()),tracks,plan);
+                edit.start(),edit.end(),true,edit.a(),edit.b()),tracks,plan,neighbours);
             var points=shape==null?List.<Vec3>of():shape.points().stream().map(GuardNetwork.Point::center).toList();
             return new TurnoutScene.GuardRow(row.node(),row.id(),row.closed(),points);
         }
@@ -153,7 +153,7 @@ public final class FrogGeometry {
         Map<Long,Sketch> result=new HashMap<>();
         for(var line:network.lines()){
             var base=network.pieces().get(line);
-            result.put(guardId(line,base),new Sketch(line,base,tracks,plan));
+            result.put(guardId(line,base),new Sketch(line,base,tracks,plan,network.lines()));
         }
         return result;
     }

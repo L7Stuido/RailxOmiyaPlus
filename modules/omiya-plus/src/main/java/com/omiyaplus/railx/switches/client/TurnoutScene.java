@@ -278,9 +278,7 @@ public final class TurnoutScene {
             if (guard.row() != null) scene.guardRows.add(guard.row());
             if (guard.line() == null) continue;
             var line = guard.line();
-            var source = line.attachedTo()==null && line.attachedEnd()==null
-                ? GuardMesh.checkRailMaterial(guard.source()) : guard.source();
-            var mesh = GuardMesh.build(line,source);
+            var mesh = GuardMesh.buildWing(line,guard.source(),frog.replacements());
             if(guard.owner().plan.modelWidth())mesh=trimToRunningSteel(mesh,guard.owner(),joins);
             MeshClip.subtract(mesh,movingVolumes).forEach(guard.owner().details::addStatic);
         }

@@ -77,70 +77,126 @@ final class GuardNetwork {
         return new Result(List.copyOf(lines), diamonds.size(), attachments, bases);
     }
     static Line edit(Line original, TurnoutLayout.Piece base, com.omiyaplus.railx.switches.GuardPlan.Edit edit,
-                     List<TurnoutLayout.Track> tracks, TurnoutLayout.Plan plan) {
+                     List<TurnoutLayout.Track> tracks, TurnoutLayout.Plan plan,List<Line> neighbours) {
         if (!edit.visible()) return null;
-        if (base == null || edit.equals(com.omiyaplus.railx.switches.GuardPlan.Edit.DEFAULT)) return original;
+        if (base == null) return original;
         double from=Math.clamp(base.from()-edit.start()*.25,0,base.track().limit());
         double to=Math.clamp(base.to()+edit.end()*.25,0,base.track().limit());
         if(to-from<.125)return null;
-        var piece=new TurnoutLayout.Piece(base.track(),base.side(),from,to);
-        var approaches=new IdentityHashMap<TurnoutLayout.Track,RailClearance>();
-        Line first=edit.joinStart()?attach(attachmentOwner(piece,tracks),tracks,plan.cuts(),approaches):null;
-        var reverse=edit.joinEnd()?reversePiece(piece,tracks):null;
-        Line last=reverse==null?null:attach(reverse,tracks,plan.cuts(),approaches);
-        Line line=first==null?fromPiece(piece):alignSeams(first);
-        if(last!=null) {
-            var combined=combine(piece,first,last);
-            if(clear(combined,approachOccupancy(tracks,plan.cuts(),combined.attachedTo,combined.attachedEnd)))
-                line=alignSeams(combined);
+        var piece=new TurnoutLayout.Piece(base.track(),base.side(),from,to,base.flareStart(),base.flareEnd());
+        Line line=original;
+        if(!edit.equals(com.omiyaplus.railx.switches.GuardPlan.Edit.DEFAULT)){
+            var approaches=new IdentityHashMap<TurnoutLayout.Track,RailClearance>();
+            Line first=edit.joinStart()?attach(attachmentOwner(piece,tracks),tracks,plan.cuts(),approaches):null;
+            var reverse=edit.joinEnd()?reversePiece(piece,tracks):null;
+            Line last=reverse==null?null:attach(reverse,tracks,plan.cuts(),approaches);
+            line=first==null?fromPiece(piece):alignSeams(first);
+            if(last!=null) {
+                var combined=combine(piece,first,last);
+                if(clear(combined,approachOccupancy(tracks,plan.cuts(),combined.attachedTo,combined.attachedEnd)))
+                    line=alignSeams(combined);
+            }
         }
-        if(edit.a()==com.omiyaplus.railx.switches.GuardPlan.Join.FORCE && line.attachedTo==null)
-            line=force(line,false,tracks);
-        if(edit.b()==com.omiyaplus.railx.switches.GuardPlan.Join.FORCE && line.attachedEnd==null)
-            line=force(line,true,tracks);
+        if(edit.joinStart() && line.attachedTo==null)
+            line=joinEnd(original,line,piece,false,edit.a(),tracks,plan,neighbours);
+        if(edit.joinEnd() && line.attachedEnd==null)
+            line=joinEnd(original,line,piece,true,edit.b(),tracks,plan,neighbours);
         return line;
     }
 
-    private static Line force(Line line,boolean end,List<TurnoutLayout.Track> tracks) {
-        var points=line.points();
-        int index=end?points.size()-1:0;
-        Vec3 tip=points.get(index).center();
-        var axis=line.track().route().project(tip).forward().scale(end?1:-1);
-        TurnoutLayout.Track target=null;
-        double best=Double.POSITIVE_INFINITY, station=0;
-        for(var candidate:tracks) {
-            if(candidate.junction()==null || candidate.bladeSide()==0)continue;
-            var projected=candidate.route().project(tip);
-            double sign=Math.signum(projected.forward().dot(axis));
-            for(double reach=.25;reach<=32;reach+=.25) {
-                double d=projected.distance()+sign*reach;
-                if(d<candidate.bladeLength() || d>candidate.limit())continue;
-                Vec3 delta=candidate.route().rail(d,candidate.bladeSide()).subtract(tip);
-                double along=delta.dot(axis);
-                if(along<=.1 || Math.abs(candidate.route().at(d).forward().dot(axis))<.60)continue;
-                double lateral=delta.subtract(axis.scale(along)).length();
-                double score=along+4*lateral;
-                if(along<lateral*1.5 || score>=best)continue;
-                best=score;station=d;target=candidate;
+    private record Seam(TurnoutLayout.Track target,double station,double score){}
+    private static Line joinEnd(Line original,Line line,TurnoutLayout.Piece piece,boolean end,
+                                com.omiyaplus.railx.switches.GuardPlan.Join mode,List<TurnoutLayout.Track> tracks,TurnoutLayout.Plan plan,List<Line> neighbours){
+        boolean forced=mode==com.omiyaplus.railx.switches.GuardPlan.Join.FORCE;
+        // Automatic returns belong to the acute ends of a compound slip. Keep unrelated
+        // parallel railways and the four outer check rails out of the candidate set.
+        if(!forced && piece.track().bladeStart()<=0)return line;
+        var bare=new TurnoutLayout.Piece(piece.track(),piece.side(),piece.from(),piece.to(),false,false);
+        double d=end?piece.to():piece.from();
+        Vec3 tip=bare.center(d);
+        var frame=piece.track().route().at(d);
+        Vec3 axis=frame.forward().scale(end?1:-1);
+        var paired=new ArrayList<Vec3>();
+        if(!forced){
+            for(var other:neighbours){
+                if(other==line || plan.assembly().sharedMovingRoutes(other.track,piece.track()).isEmpty())continue;
+                for(boolean last:new boolean[]{false,true}){
+                    if((last?other.attachedEnd:other.attachedTo)==null)continue;
+                    int i=last?other.points.size()-1:0;
+                    Vec3 at=other.points.get(i).center();
+                    Vec3 tangent=at.subtract(other.points.get(last?i-1:1).center()).normalize();
+                    if(at.distanceToSqr(tip)<16 && at.subtract(tip).dot(axis)>0 && tangent.dot(axis)>.75)paired.add(at);
+                }
             }
+            if(paired.isEmpty())return line;
         }
-        if(target==null)return line;
-        var frame=target.route().at(station);
-        Vec3 anchor=target.route().rail(station,target.bladeSide());
-        Vec3 tangent=frame.forward().scale(Math.signum(frame.forward().dot(axis)));
-        double length=anchor.distanceTo(tip); int steps=Math.max(2,(int)Math.ceil(length/.2));
-        var joined=new ArrayList<Point>(points);
-        for(int i=1;i<=steps;i++){
-            double t=i/(double)steps,u=1-t;
-            Vec3 center=tip.scale(u*u*u).add(tip.add(axis.scale(length/3)).scale(3*u*u*t))
+        var seams=new ArrayList<Seam>();
+        for(var candidate:tracks){
+            if(candidate.junction()==null || candidate.bladeSide()==0 || candidate==piece.track())continue;
+            if(!forced && (plan.assembly().sharedMovingRoutes(candidate,piece.track()).isEmpty()))continue;
+            var projection=candidate.route().project(tip);
+            double dir=Math.signum(projection.forward().dot(axis));
+
+            Seam best=null;
+            double reach=forced?32:5;
+            for(double advance=.25;advance<=reach;advance+=.125){
+                double station=projection.distance()+dir*advance;
+                if(station<candidate.bladeLength()+.10 || station>candidate.limit())continue;
+                Vec3 target=candidate.route().rail(station,candidate.bladeSide());
+                Vec3 delta=target.subtract(tip);
+                double along=delta.dot(axis);if(along<.25 || along>reach)continue;
+                Vec3 tangent=candidate.route().at(station).forward().scale(dir);
+                if(tangent.dot(axis)<.75)continue;
+                double lateral=delta.subtract(axis.scale(along)).length();
+                if(lateral>along*(forced?.45:.3))continue;
+                // A cubic with both control points on opposite sides of its chord
+                // develops an S bend. Prefer the meeting point where the chord bisects
+                // the two tangents and both endpoints turn in the same direction.
+                var chord=delta.normalize();double bend=chord.distanceTo(axis.add(tangent).normalize());
+                if(!forced && (bend>.045 || delta.dot(tangent)<0 || lateral>.75))continue;
+                if(!forced && paired.stream().noneMatch(at->at.distanceToSqr(target)<2.25))continue;
+                double score=8*bend+along*.035+lateral*.04;
+                if(best==null || score<best.score)best=new Seam(candidate,station,score);
+            }
+            if(best!=null)seams.add(best);
+        }
+        seams.sort(Comparator.comparingDouble(Seam::score));
+        for(var seam:seams){
+            var joined=connectEnd(line,piece,end,seam,tip,axis);
+            if(forced)return joined;
+            var obstacles=approachOccupancy(tracks,plan.cuts(),plan.assembly(),joined.attachedTo,joined.attachedEnd);
+            for(var other:neighbours)if(other!=original)reserve(obstacles,other);
+            if(clear(joined,obstacles))return joined;
+        }
+        return line;
+    }
+    private static Line connectEnd(Line original,TurnoutLayout.Piece piece,boolean end,Seam seam,Vec3 tip,Vec3 axis){
+        // Rebuild the connected end without its free-end flare. Preserve the opposite
+        // connector and its sampled geometry if the guard already meets steel there.
+        var adjusted=new TurnoutLayout.Piece(piece.track(),piece.side(),piece.from(),piece.to(),
+            end && original.attachedTo==null && piece.flareStart(),!end && original.attachedEnd==null && piece.flareEnd());
+        var points=new ArrayList<Vec3>();var ups=new ArrayList<Vec3>();
+        for(var p:original.points){
+            var f=piece.track().route().project(p.center);
+            boolean inPiece=f.distance()>=piece.from()-1e-6 && f.distance()<=piece.to()+1e-6;
+            points.add(inPiece?adjusted.center(f.distance()):p.center);ups.add(p.up);
+        }
+        int i=end?points.size()-1:0;points.set(i,tip);
+        var frame=seam.target.route().at(seam.station);
+        var anchor=seam.target.route().rail(seam.station,seam.target.bladeSide());
+        var tangent=frame.forward().scale(Math.signum(frame.forward().dot(axis)));
+        var startUp=ups.get(i);double length=anchor.distanceTo(tip);
+        int steps=Math.max(2,(int)Math.ceil(length/.15));
+        for(int j=1;j<=steps;j++){
+            double t=j/(double)steps,u=1-t;
+            var next=tip.scale(u*u*u).add(tip.add(axis.scale(length/3)).scale(3*u*u*t))
                 .add(anchor.subtract(tangent.scale(length/3)).scale(3*u*t*t)).add(anchor.scale(t*t*t));
-            var up=points.get(index).up().lerp(frame.up(),t).normalize();
-            var direction=center.subtract(end?joined.getLast().center():joined.getFirst().center()).normalize();
-            var point=new Point(center,up,up.cross(direction.scale(end?1:-1)).normalize());
-            if(end)joined.add(point);else joined.addFirst(point);
+            var up=startUp.lerp(frame.up(),t).normalize();
+            if(end){points.add(next);ups.add(up);}else{points.addFirst(next);ups.addFirst(up);}
         }
-        return alignSeams(new Line(line.track(),line.side(),List.copyOf(joined),false,
-            end?line.attachedTo():target,end?target:line.attachedEnd()));
+        var geometry=line(original.track,original.side,points,ups,false);
+        return alignSeams(new Line(original.track,original.side,geometry.points,false,
+            end?original.attachedTo:seam.target,end?seam.target:original.attachedEnd));
     }
     static RailClearance occupancy(List<TurnoutLayout.Track> tracks, List<FlangeCut> cuts) {
         RailClearance result = new RailClearance();
@@ -309,6 +365,10 @@ final class GuardNetwork {
         return p;
     }
     static RailClearance approachOccupancy(List<TurnoutLayout.Track> tracks,List<FlangeCut> cuts,TurnoutLayout.Track... targets){
+        return approachOccupancy(tracks,cuts,null,targets);
+    }
+    private static RailClearance approachOccupancy(List<TurnoutLayout.Track> tracks,List<FlangeCut> cuts,
+                                                  TurnoutAssembly assembly,TurnoutLayout.Track... targets){
         // The connector intentionally touches its fixed rail. Keep 5 mm clearance
         // from channels/other steel instead of the 13 mm used for free guard ends.
         RailClearance result=new RailClearance(.002); cuts.forEach(result::reserve);
@@ -318,9 +378,16 @@ final class GuardNetwork {
             for(var target:targets)if(target!=null){var fa=target.route().project(a); var fb=target.route().project(b);
                 // The .25m occupancy capsule can straddle the heel. Exempt that
                 // shared segment too; the connector itself starts beyond heel+.1.
+                // Two blade routes of the same slip can still describe the same physical
+                // railhead while their sampled centrelines separate at the heel.
+                double tolerance=.025;
+                if(assembly!=null && side==rail.bladeSide() && !assembly.sharedMovingRoutes(rail,target).isEmpty()
+                    && Math.abs(fa.forward().dot(rail.route().at(s).forward()))>.995
+                    && Math.abs(fb.forward().dot(rail.route().at(end).forward()))>.995)
+                    tolerance=Math.max(tolerance,Math.min(rail.width(),target.width()));
                 shared|=Math.min(fa.distance(),fb.distance())>=target.bladeLength()-.25&&Math.max(fa.distance(),fb.distance())<=target.limit()+.001
-                    && a.distanceTo(target.route().rail(fa.distance(),target.bladeSide()))<.025
-                    && b.distanceTo(target.route().rail(fb.distance(),target.bladeSide()))<.025;}
+                    && a.distanceTo(target.route().rail(fa.distance(),target.bladeSide()))<tolerance
+                    && b.distanceTo(target.route().rail(fb.distance(),target.bladeSide()))<tolerance;}
             if(!shared)result.add(a,b,rail.width());
         }
         return result;

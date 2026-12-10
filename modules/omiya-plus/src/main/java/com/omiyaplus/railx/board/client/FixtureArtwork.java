@@ -20,7 +20,7 @@ import java.util.List;
 final class FixtureArtwork {
     private record Key(String model,String slot,Fixture.Art art){}
     private static final Map<Key,ResourceLocation> cache=new LinkedHashMap<>(32,.75f,true);
-    static void clear(){var textures=Minecraft.getInstance().getTextureManager();cache.values().forEach(textures::release);cache.clear();fittedFaces.clear();}
+    static void clear(){var textures=Minecraft.getInstance().getTextureManager();cache.values().forEach(textures::release);cache.clear();fittedFaces.clear();clamped.clear();}
     static ResourceLocation texture(String key,String slot){return ResourceLocation.fromNamespaceAndPath("railxomiyaplus","textures/fixture/"+key+"/"+slot+".png");}
     private static BufferedImage read(String key,String slot)throws IOException{
         try(var in=Minecraft.getInstance().getResourceManager().open(texture(key,slot))){return ImageIO.read(in);}
@@ -133,29 +133,37 @@ final class FixtureArtwork {
     private static final Map<FaceSize,List<Corner>> fittedFaces=new LinkedHashMap<>(64,.75f,true){
         @Override protected boolean removeEldestEntry(Map.Entry<FaceSize,List<Corner>> entry){return size()>1024;}
     };
-    // Preserve the source glyph basis even on a diagonal stop marker. Fill the surrounding
-    // frame with its own border pixels, so neither the lettering nor the LED pitch is sheared.
+    // These are standalone sign textures. Edge clamping supplies the surrounding colour
+    // without submitting zero-area UV quads to Iris's tangent and normal generation.
+    private static final Set<AbstractTexture> clamped=Collections.newSetFromMap(new WeakHashMap<>());
+    private static void clampFace(ResourceLocation id){
+        var texture=Minecraft.getInstance().getTextureManager().getTexture(id);
+        if(clamped.add(texture)){
+            texture.bind();
+            com.mojang.blaze3d.platform.GlStateManager._texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,
+                org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S,org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);
+            com.mojang.blaze3d.platform.GlStateManager._texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,
+                org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T,org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);
+        }
+    }
     private static List<Corner> fitFace(FaceSize size){
         var f=size.face();
         var center=FixtureGeometry.vertex(f,0).lerp(FixtureGeometry.vertex(f,2),.5f);
         var u=FixtureGeometry.vertex(f,1).sub(FixtureGeometry.vertex(f,0));
         var v=FixtureGeometry.vertex(f,3).sub(FixtureGeometry.vertex(f,0));
-        var outer=new Corner[4];var inner=new Corner[4];
+        var scale=new org.joml.Vector3f(size.x(),size.y(),size.z());
         float limit=0;
         for(int i=0;i<4;i++){
-            var pos=FixtureGeometry.vertex(f,i);
-            outer[i]=new Corner(pos,FixtureGeometry.u(f,i),FixtureGeometry.v(f,i));
-            var delta=new org.joml.Vector3f(pos).sub(center).div(size.x(),size.y(),size.z());
-            inner[i]=new Corner(delta,outer[i].u(),outer[i].v());
-            limit=Math.max(limit,2*Math.max(Math.abs(delta.dot(u))/u.lengthSquared(),Math.abs(delta.dot(v))/v.lengthSquared()));
+            var unscaled=FixtureGeometry.vertex(f,i).sub(center).div(scale);
+            limit=Math.max(limit,2*Math.max(Math.abs(unscaled.dot(u))/u.lengthSquared(),Math.abs(unscaled.dot(v))/v.lengthSquared()));
         }
-        var result=new ArrayList<Corner>(20);
-        for(var corner:inner){corner.position().div(limit).add(center);result.add(corner);}
+        var result=new ArrayList<Corner>(4);
+        var uv=f.uv();
         for(int i=0;i<4;i++){
-            int j=(i+1)%4;
-            if(inner[i].position().distanceSquared(outer[i].position())<1e-12 &&
-                inner[j].position().distanceSquared(outer[j].position())<1e-12)continue;
-            result.add(outer[i]);result.add(outer[j]);result.add(inner[j]);result.add(inner[i]);
+            var pos=FixtureGeometry.vertex(f,i);
+            var delta=new org.joml.Vector3f(pos).sub(center).mul(scale).mul(limit);
+            float x=.5f+delta.dot(u)/u.lengthSquared(),y=.5f+delta.dot(v)/v.lengthSquared();
+            result.add(new Corner(pos,uv[0]+x*(uv[2]-uv[0]),uv[3]+y*(uv[1]-uv[3])));
         }
         return result;
     }
@@ -180,6 +188,7 @@ final class FixtureArtwork {
                 var scale=matrix.getScale(new org.joml.Vector3f());
                 var size=new FaceSize(f,scale.x,scale.y,scale.z);
                 var patch=fittedFaces.computeIfAbsent(size,FixtureArtwork::fitFace);
+                clampFace(tex);
                 for(var v:patch){
                     var vertex=part.transformPosition(v.position(),new org.joml.Vector3f());
                     out.addVertex(pose.last(),vertex.x,vertex.y,vertex.z).setColor(-1).setUv(v.u(),v.v())
