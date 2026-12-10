@@ -97,8 +97,10 @@ public final class PassengerBoardCheck {
             if(at==87&&!RELOAD){
                 require(mc.screen instanceof BoardScreen,"wrench editor");
                 var screen=mc.screen;
+                FixtureWorldCheck.button((BoardScreen)screen,"属性");
                 var plus=screen.children().stream().filter(w->w instanceof Button b&&b.getMessage().getString().equals("+角")).map(Button.class::cast).findFirst().orElseThrow();
                 plus.onPress();
+                FixtureWorldCheck.button((BoardScreen)screen,"图块");FixtureWorldCheck.button((BoardScreen)screen,"←");
                 screen.children().stream().filter(w->w instanceof Button b&&b.getMessage().getString().contains("東口")).map(Button.class::cast).findFirst().orElseThrow().onPress();
                 var png=mc.gameDirectory.toPath().resolve("test-icon.png");
                 var icon=new java.awt.image.BufferedImage(24,24,java.awt.image.BufferedImage.TYPE_INT_ARGB);

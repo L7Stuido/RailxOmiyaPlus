@@ -23,7 +23,7 @@ public final class BoardNetwork {
     public record Edit(BlockPos pos,int revision,String design) implements CustomPacketPayload{
         static final Type<Edit> ID=id("edit_board");public Type<Edit> type(){return ID;}
     }
-    public record Adjust(BlockPos pos,int revision,String placement) implements CustomPacketPayload{
+    public record Adjust(BlockPos pos,int revision,String placement,String design) implements CustomPacketPayload{
         static final Type<Adjust> ID=id("adjust_fixture");public Type<Adjust> type(){return ID;}
     }
     public record UseFixture(BlockPos pos,net.minecraft.world.InteractionHand hand) implements CustomPacketPayload{
@@ -58,7 +58,7 @@ public final class BoardNetwork {
         PacketDistributor.sendToPlayer(p,new Open(pos,list.toString()));
     }
     public static void register(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("railxomiyaplus").versioned("board-1");
+        var r=e.registrar("railxomiyaplus").versioned("board-2");
         r.playToServer(UseFixture.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeEnum(p.hand);},
             b->new UseFixture(b.readBlockPos(),b.readEnum(net.minecraft.world.InteractionHand.class))),(msg,ctx)->ctx.enqueueWork(()->{
                 var p=(ServerPlayer)ctx.player();var level=p.serverLevel();var stack=p.getItemInHand(msg.hand);
@@ -78,15 +78,18 @@ public final class BoardNetwork {
                     entity.edit(d);
                 }catch(RuntimeException ex){p.displayClientMessage(Component.literal("牌面保存失败："+ex.getMessage()),false);}
             }));
-        r.playToServer(Adjust.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeInt(p.revision);b.writeUtf(p.placement,16384);},
-            b->new Adjust(b.readBlockPos(),b.readInt(),b.readUtf(16384))),(msg,ctx)->ctx.enqueueWork(()->{
+        r.playToServer(Adjust.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeInt(p.revision);b.writeUtf(p.placement,16384);b.writeUtf(p.design,16384);},
+            b->new Adjust(b.readBlockPos(),b.readInt(),b.readUtf(16384),b.readUtf(16384))),(msg,ctx)->ctx.enqueueWork(()->{
                 var player=(ServerPlayer)ctx.player();var entity=editable(player,msg.pos);if(entity==null)return;
                 if(entity.revision()!=msg.revision){player.displayClientMessage(Component.literal("设施已更改，请重新打开"),false);return;}
                 try{
                     var next=Fixture.Placement.parse(msg.placement);
                     for(var panel:next.panels().values())if(!panel.image().isEmpty()&&!Files.isRegularFile(path(player,panel.image())))
                         throw new IllegalArgumentException("请先导入图案");
-                    entity.placeFixture(next);
+                    var design=BoardDesign.parse(msg.design);
+                    for(var tile:java.util.stream.Stream.concat(design.front().stream(),design.back().stream()).toList())
+                        if(tile.image().matches("[a-f0-9]{64}")&&!Files.isRegularFile(path(player,tile.image())))throw new IllegalArgumentException("请先导入图标");
+                    entity.applyDesignAndPlacement(design,next);
                 }catch(RuntimeException ex){player.displayClientMessage(Component.literal("设施保存失败："+ex.getMessage()),false);}
             }));
         r.playToClient(Open.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeUtf(p.catalog,200000);},

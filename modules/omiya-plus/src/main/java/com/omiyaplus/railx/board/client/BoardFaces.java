@@ -18,7 +18,12 @@ import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
 final class BoardFaces {
-    private record Key(int panel,int width,BoardDesign.Kind kind,List<BoardDesign.Tile> tiles,List<BoardDesign.Row> rows,String notice,boolean en,boolean details){}
+    private static final List<BoardDesign.Row> LED_SAMPLE=List.of(sample("21:55","各駅停車","大船","Ofuna"),sample("22:14","各駅停車","大船","Ofuna"));
+    private static final List<BoardDesign.Row> LCD_SAMPLE=List.of(sample("10:14","北陸新幹線","長野","Nagano"),sample("10:42","北陸新幹線","金沢","Kanazawa"),
+        sample("10:14","上越新幹線","新潟","Niigata"),sample("10:42","上越新幹線","越後湯沢","Echigo-Yuzawa"),
+        sample("10:14","東北新幹線","仙台","Sendai"),sample("10:42","東北新幹線","盛岡","Morioka"));
+    private static BoardDesign.Row sample(String time,String service,String ja,String en){return new BoardDesign.Row(time,service,ja,en,"",0);}
+    private record Key(int panel,int width,BoardDesign.Kind kind,List<BoardDesign.Tile> tiles,List<BoardDesign.Row> rows,String notice,boolean en,boolean details,Map<String,String> fonts){}
     private static final class Cached {
         final ResourceLocation texture;
         long lastFrame;
@@ -58,7 +63,11 @@ final class BoardFaces {
         if(panel>=0)rows=rows.subList(Math.min(rows.size(),panel*2),Math.min(rows.size(),panel*2+2));
         var level=Minecraft.getInstance().level;
         boolean details=kind==BoardDesign.Kind.PLATFORM && level!=null && level.getGameTime()%240>=160;
-        var key=new Key(panel,panel>=0?2:design.width(),kind,guide?(back?design.back():design.front()):List.of(),rows,feed.notice(),!guide&&en,details);
+        if(feed.rows().isEmpty() && design.station().isEmpty() && design.manual().isEmpty() && !design.displayFonts().isEmpty() && !guide){
+            var samples=kind==BoardDesign.Kind.PLATFORM?LED_SAMPLE:LCD_SAMPLE;
+            rows=panel<0?samples:samples.subList(panel*2,panel*2+2);
+        }
+        var key=new Key(panel,panel>=0?2:design.width(),kind,guide?(back?design.back():design.front()):List.of(),rows,feed.notice(),!guide&&en,details,design.displayFonts());
         long now=System.nanoTime();var cached=faces.get(key);
         if(cached!=null){cached.lastFrame=now;return cached.texture;}
         int h=guide?64:kind==BoardDesign.Kind.CONCOURSE?149:38,w=guide?(int)Math.round((design.width()-.056)*64/.53):kind==BoardDesign.Kind.CONCOURSE?275:193;
@@ -76,9 +85,10 @@ final class BoardFaces {
         }
         return id;
     }
-    private static void text(Graphics2D g,String s,int x,int y,int width,int size,Color color,boolean bold){
+    private static void text(Graphics2D g,String s,int x,int y,int width,int size,Color color,boolean bold,boolean light,String typeface){
         if(s.isEmpty()||width<2)return;
-        Font font=SignFonts.select(s,Fixture.Lettering.AUTO,bold?Font.BOLD:Font.PLAIN,size);
+        Font font=SignFonts.select(s,Fixture.Lettering.AUTO,bold?Font.BOLD:Font.PLAIN,size,light);
+        font=SignFonts.override(typeface,font);
         int measured=g.getFontMetrics(font).stringWidth(s);
         if(measured>width)font=font.deriveFont(Math.max(5f,size*(float)width/measured));
         g.setFont(font);g.setColor(color);SignFonts.draw(g,s,x,y);
@@ -98,15 +108,15 @@ final class BoardFaces {
             }
             if(symbol==BoardDesign.Symbol.LINE||symbol==BoardDesign.Symbol.PLATFORM){
                 g.setColor(symbol==BoardDesign.Symbol.LINE?accent:navy);g.fillRoundRect(x+2,8,width-4,45,8,8);
-                text(g,name.isEmpty()?"1":name,x+6,40,width-12,29,Color.WHITE,true);continue;
+                text(g,name.isEmpty()?"1":name,x+6,40,width-12,29,Color.WHITE,true,tile.light(),tile.mainFont());continue;
             }
             if(symbol==BoardDesign.Symbol.EXIT){g.setColor(new Color(244,191,53));g.fillRect(x,0,width,h);if(name.isEmpty())name="出口";}
             String mark=switch(symbol){
                 case LEFT->"←";case RIGHT->"→";case UP->"↑";case DOWN->"↓";case LIFT->"↕";case STAIRS->"階";case ACCESS->"♿";case WC->"WC";case CHANGE->"⇄";default->"";
             };
-            if(!mark.isEmpty()&&name.isEmpty()){text(g,mark,x+3,47,width-6,42,navy,true);continue;}
+            if(!mark.isEmpty()&&name.isEmpty()){text(g,mark,x+3,47,width-6,42,navy,true,tile.light(),tile.mainFont());continue;}
             if(!mark.isEmpty())name=mark+" "+name;
-            text(g,name,x+4,32,width-8,26,navy,true);text(g,tile.en(),x+4,50,width-8,13,navy,false);
+            text(g,name,x+4,32,width-8,26,navy,true,tile.light(),tile.mainFont());text(g,tile.en(),x+4,50,width-8,13,navy,false,tile.light(),tile.englishFont());
             if(symbol==BoardDesign.Symbol.TEXT){g.setColor(accent);g.fillRect(x+3,h-5,width-6,3);}
         }
     }
@@ -125,12 +135,12 @@ final class BoardFaces {
         }catch(IOException|RuntimeException ignored){}
         return null;
     }
-    private static void displayText(Graphics2D g,String value,int x,int baseline,int width,int size,Color color){
+    private static void displayText(Graphics2D g,String value,int x,int baseline,int width,int size,Color color,String typeface){
         if(value.isEmpty())return;
-        Font font=new Font("Dialog",Font.BOLD,size);
+        Font font=SignFonts.override(typeface,new Font("Dialog",Font.BOLD,size));
         int measured=g.getFontMetrics(font).stringWidth(value);
         if(measured>width)font=font.deriveFont(Math.max(5f,size*(float)width/measured));
-        g.setFont(font);g.setColor(color);g.drawString(value,x,baseline);
+        g.setFont(font);g.setColor(color);SignFonts.draw(g,value,x,baseline);
     }
     private static void led(Graphics2D g,Key k,int w,int h){
         g.setColor(new Color(20,22,20));g.fillRect(0,0,w,h);
@@ -138,20 +148,20 @@ final class BoardFaces {
         var green=new Color(120,224,96);var amber=new Color(255,175,55);
         for(int i=0;i<k.rows.size() && i<2;i++){
             var r=k.rows.get(i);int y=15+18*i;
-            displayText(g,r.service(),2,y,64,16,green);
-            displayText(g,(r.nextDay()?"+":"")+r.time(),68,y,45,16,green);
-            displayText(g,k.en&&!r.english().isEmpty()?r.english():r.destination(),115,y,w-117,16,amber);
+            displayText(g,r.service(),2,y,64,16,green,k.fonts.get("service"));
+            displayText(g,(r.nextDay()?"+":"")+r.time(),68,y,45,16,green,k.fonts.get("time"));
+            displayText(g,k.en&&!r.english().isEmpty()?r.english():r.destination(),115,y,w-117,16,amber,k.fonts.get(k.en&&!r.english().isEmpty()?"english":"destination"));
         }
         if(!k.notice.isBlank()||k.rows.isEmpty()){
             String label=k.notice.isBlank()?(k.en?"No departures":"発車予定なし"):k.notice;
             g.setColor(new Color(20,22,20));g.fillRect(0,18,w,20);
-            displayText(g,label,2,34,w-4,14,amber);
+            displayText(g,label,2,34,w-4,14,amber,k.fonts.get("notice"));
         }else if(k.details || k.rows.size()==1){
             var first=k.rows.getFirst();
             String info=first.via().isBlank()?first.platform()+(first.cars()>0?"  "+first.cars()+"両":""):"停車駅 "+first.via();
             if(!info.isBlank()){
                 g.setColor(new Color(20,22,20));g.fillRect(0,18,w,20);
-                displayText(g,info,2,34,w-4,14,amber);
+                displayText(g,info,2,34,w-4,14,amber,k.fonts.get("notice"));
             }
         }
     }
@@ -170,17 +180,17 @@ final class BoardFaces {
             String service=k.rows.getFirst().service();
             if(k.rows.stream().allMatch(row->row.service().equals(service)))heading=service;
         }
-        displayText(g,heading,10,22,w-20,19,Color.WHITE);
+        displayText(g,heading,10,22,w-20,19,Color.WHITE,k.fonts.get("header"));
         for(int i=0;i<2;i++){int y=31+i*45;
             g.setColor(new Color(32,56,87));g.fillRect(8,y,w-16,38);
             g.setColor(new Color(54,119,88));g.fillRect(8,y,10,38);
             if(i>=k.rows.size())continue;
-            var r=k.rows.get(i);displayText(g,(r.nextDay()?"+":"")+r.time(),23,y+27,61,22,Color.WHITE);
-            displayText(g,r.service(),91,y+15,94,12,new Color(186,219,224));
-            displayText(g,k.en&&!r.english().isBlank()?r.english():r.destination(),91,y+33,120,20,Color.WHITE);
-            displayText(g,r.platform()+(r.cars()>0?" "+r.cars()+"両":""),215,y+27,45,14,Color.WHITE);
+            var r=k.rows.get(i);displayText(g,(r.nextDay()?"+":"")+r.time(),23,y+27,61,22,Color.WHITE,k.fonts.get("time"));
+            displayText(g,r.service(),91,y+15,94,12,new Color(186,219,224),k.fonts.get("service"));
+            displayText(g,k.en&&!r.english().isBlank()?r.english():r.destination(),91,y+33,120,20,Color.WHITE,k.fonts.get(k.en&&!r.english().isEmpty()?"english":"destination"));
+            displayText(g,r.platform()+(r.cars()>0?" "+r.cars()+"両":""),215,y+27,45,14,Color.WHITE,k.fonts.get("platform"));
         }
         String footer=k.notice.isBlank()&&!k.rows.isEmpty()?k.rows.getFirst().via():k.notice;
-        displayText(g,footer,9,h-7,w-18,15,new Color(223,228,213));
+        displayText(g,footer,9,h-7,w-18,15,new Color(223,228,213),k.fonts.get("notice"));
     }
 }

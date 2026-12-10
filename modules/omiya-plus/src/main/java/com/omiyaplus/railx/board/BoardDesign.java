@@ -5,14 +5,20 @@ import com.omiyaplus.railx.placement.FineHeading;
 import java.util.*;
 
 public record BoardDesign(int heading, int width, Mount mount, List<Tile> front, List<Tile> back,
-                          String station, String track, List<Row> manual, boolean bilingual) {
+                          String station, String track, List<Row> manual, boolean bilingual,Map<String,String> displayFonts) {
+    public BoardDesign(int heading,int width,Mount mount,List<Tile> front,List<Tile> back,String station,String track,List<Row> manual,boolean bilingual){
+        this(heading,width,mount,front,back,station,track,manual,bilingual,Map.of());
+    }
     public static final Gson JSON = new Gson();
     public static final int STEPS = FineHeading.DIVISIONS * 2;
     public enum Kind { GUIDE, PLATFORM, CONCOURSE }
     public enum Mount { HANGING, WALL, POST }
     public enum Symbol { TEXT, LEFT, RIGHT, UP, DOWN, EXIT, LIFT, STAIRS, ACCESS, WC, CHANGE, LINE, PLATFORM, SPACE, IMAGE }
-    public record Tile(Symbol symbol, String ja, String en, String color, int span, String image) {
+    public record Tile(Symbol symbol, String ja, String en, String color, int span, String image, boolean light,String mainFont,String englishFont) {
+        public Tile(Symbol symbol,String ja,String en,String color,int span,String image,boolean light){this(symbol,ja,en,color,span,image,light,"","");}
+        public Tile(Symbol symbol,String ja,String en,String color,int span,String image){this(symbol,ja,en,color,span,image,false);}
         public Tile {
+            mainFont=fontName(mainFont);englishFont=fontName(englishFont);
             Objects.requireNonNull(symbol);
             ja = clean(ja,48); en = clean(en,64);
             if(color==null || !color.matches("[a-fA-F0-9]{6}")) throw new IllegalArgumentException("颜色须为六位十六进制");
@@ -36,6 +42,9 @@ public record BoardDesign(int heading, int width, Mount mount, List<Tile> front,
         }
     }
     public BoardDesign {
+        displayFonts=displayFonts==null?Map.of():Map.copyOf(displayFonts);
+        if(!Set.of("header","service","time","destination","english","platform","notice").containsAll(displayFonts.keySet()))throw new IllegalArgumentException("未知电显字栏");
+        displayFonts.values().forEach(BoardDesign::fontName);
         heading=Math.floorMod(heading,STEPS);
         if(width<1 || width>5) throw new IllegalArgumentException("牌宽为 1 至 5 格");
         Objects.requireNonNull(mount);
@@ -44,6 +53,7 @@ public record BoardDesign(int heading, int width, Mount mount, List<Tile> front,
         manual=List.copyOf(manual);
         if(manual.size()>16)throw new IllegalArgumentException("最多 16 条班次");
     }
+    public static String fontName(String name){return clean(Objects.requireNonNullElse(name,""),128);}
     public static String clean(String text,int max){
         if(text==null || text.length()>max || text.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException("文字过长或包含控制字符");
         return text;
@@ -59,7 +69,7 @@ public record BoardDesign(int heading, int width, Mount mount, List<Tile> front,
         var back=new ArrayList<>(front); back.set(0,Tile.of(Symbol.RIGHT,"","",1));
         return new BoardDesign(heading,3,Mount.HANGING,front,back,"","",List.of(),true);
     }
-    public BoardDesign rotate(int angle){return new BoardDesign(angle,width,mount,front,back,station,track,manual,bilingual);}
+    public BoardDesign rotate(int angle){return new BoardDesign(angle,width,mount,front,back,station,track,manual,bilingual,displayFonts);}
     public static BoardDesign parse(String json){
         if(json.length()>16384) throw new IllegalArgumentException("牌面数据过大");
         return Objects.requireNonNull(JSON.fromJson(json,BoardDesign.class));

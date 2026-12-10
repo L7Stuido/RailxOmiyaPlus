@@ -25,10 +25,14 @@ public final class Fixture {
         });
     }
     public enum Lettering { AUTO, ZH, JA }
-    public record Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts){
-        public Art(Map<Integer,String> fields,String image){this(fields,image,Map.of());}
+    public record Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts,Set<Integer> light,String lineColor,Map<Integer,String> typefaces){
+        public Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts,Set<Integer> light,String lineColor){this(fields,image,fonts,light,lineColor,Map.of());}
+        public Art(Map<Integer,String> fields,String image){this(fields,image,Map.of(),Set.of(),"");}
         public Art{
-            fields=Map.copyOf(fields);
+            fields=Map.copyOf(fields);typefaces=typefaces==null?Map.of():Map.copyOf(typefaces);typefaces.values().forEach(BoardDesign::fontName);
+            light=light==null?Set.of():Set.copyOf(light);
+            lineColor=lineColor==null?"":lineColor;
+            if(!lineColor.isEmpty()&&!lineColor.matches("[0-9A-Fa-f]{6}"))throw new IllegalArgumentException("无效线路色");
             fonts=fonts==null?Map.of():Map.copyOf(fonts);
             fields.values().forEach(v->BoardDesign.clean(v,96));
             if(!image.isEmpty()&&!image.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("无效图案");
@@ -47,6 +51,8 @@ public final class Fixture {
             for(var e:panels.entrySet()){
                 var fields=slots.get(e.getKey());
                 if(fields==null||live(e.getKey()))throw new IllegalArgumentException("未知牌面");
+                for(int i:e.getValue().typefaces().keySet())if(i<0||i>=fields.size())throw new IllegalArgumentException("未知文字栏");
+                for(int i:e.getValue().light())if(i<0||i>=fields.size())throw new IllegalArgumentException("未知字重栏");
                 for(int i:java.util.stream.Stream.concat(e.getValue().fields().keySet().stream(),e.getValue().fonts().keySet().stream()).toList())if(i<0||i>=fields.size())throw new IllegalArgumentException("未知文字栏");
             }
         }

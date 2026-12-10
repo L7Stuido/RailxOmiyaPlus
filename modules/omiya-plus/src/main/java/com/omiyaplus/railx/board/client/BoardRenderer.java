@@ -21,7 +21,7 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers e){
         e.registerEntityRenderer(BoardContent.SEAT.get(),net.minecraft.client.renderer.entity.NoopRenderer::new);
         e.registerBlockEntityRenderer(BoardContent.ENTITY.get(),context->new BoardRenderer());
-        BoardNetwork.clientOpen=msg->{var mc=Minecraft.getInstance();if(mc.level!=null&&mc.level.getBlockEntity(msg.pos()) instanceof BoardEntity b)mc.setScreen(b.fixture().isEmpty()||Fixture.display(b.fixture())?new BoardScreen(b,msg.catalog()):new FixtureScreen(b,msg.catalog()));};
+        BoardNetwork.clientOpen=msg->{var mc=Minecraft.getInstance();if(mc.level!=null&&mc.level.getBlockEntity(msg.pos()) instanceof BoardEntity b)mc.setScreen(b.fixture().isEmpty()||Fixture.display(b.fixture())||b.fixture().equals("speaker")?new BoardScreen(b,msg.catalog()):new FixtureScreen(b,msg.catalog()));};
         BoardNetwork.clientIcon=BoardFaces::receive;
     }
     @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent e){
@@ -30,16 +30,17 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
     @Override public AABB getRenderBoundingBox(BoardEntity b){return new AABB(b.getBlockPos()).inflate(6);}
     @Override public void render(BoardEntity b,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         Fixture.Placement preview=Minecraft.getInstance().screen instanceof FixtureScreen editor ? editor.preview(b) : null;
+        var design=preview!=null && Minecraft.getInstance().screen instanceof FixtureScreen ui?ui.design():b.design();
         if(!b.fixture().isEmpty()){
-            if(preview!=null){FixtureArtwork.draw(b,b.design(),preview,pose,buffers,light,true);return;}
+            if(preview!=null){FixtureArtwork.draw(b,design,preview,pose,buffers,light,true);return;}
             if(b.placement().panels().isEmpty()&&!Fixture.display(b.fixture()))return;
             FixtureArtwork.draw(b,b.design(),b.placement(),pose,buffers,light,false);
             return;
         }
-        pose.pushPose();guidePose(pose,b.design(),preview==null?b.placement():preview);
+        pose.pushPose();guidePose(pose,design,preview==null?b.placement():preview);
         double distance=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(b.getBlockPos().getCenter());
         boolean english=distance<32*32&&b.design().bilingual()&&b.getLevel().getGameTime()/100%2==1;
-        model(pose,buffers,b.design(),b.kind(),b.feed(),light,english,b.getBlockPos());pose.popPose();
+        model(pose,buffers,design,b.kind(),b.feed(),light,english,b.getBlockPos());pose.popPose();
     }
     static void guidePose(PoseStack pose,BoardDesign d,Fixture.Placement p){
         pose.mulPose(Fixture.transform("",d,p));

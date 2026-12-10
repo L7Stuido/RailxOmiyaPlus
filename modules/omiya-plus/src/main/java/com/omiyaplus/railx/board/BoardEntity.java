@@ -57,6 +57,10 @@ public final class BoardEntity extends BlockEntity {
     public int revision(){return revision;}
     public BoardDesign.Kind kind(){return ((BoardBlock)getBlockState().getBlock()).kind;}
     public void edit(BoardDesign value){
+        applyDesignAndPlacement(value,placement);
+    }
+    public void applyDesignAndPlacement(BoardDesign value,Fixture.Placement next){
+        next.validate(fixture());placement=next;
         design=value;outline=null;FixtureCollisions.update(this);revision++;setChanged();feed=BoardFeed.MANUAL;
         if(level instanceof ServerLevel s){if(kind()!=BoardDesign.Kind.GUIDE)feed=SignalsReader.feed(s,design,kind()==BoardDesign.Kind.CONCOURSE); sync();}
     }

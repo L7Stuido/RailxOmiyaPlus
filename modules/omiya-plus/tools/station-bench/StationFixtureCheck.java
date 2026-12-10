@@ -109,10 +109,15 @@ public final class StationFixtureCheck {
                     FixtureWorldCheck.font(mc);
                     for(var entry:entries){int i=entries.indexOf(entry);var b=(BoardEntity)mc.level.getBlockEntity(pos(i));
                         int expected=i>=2 && i<=5?Math.floorMod(-(i-2)*64,256):0;
+                        if(RELOAD && i==23)expected=1; // The inspector test advances the platform display by one heading step.
                         require(b.design().heading()==expected,"cardinal "+i);
                         require(Fixture.selection(b.fixture(),b.design()).size()<=9,"outline parts "+b.fixture());
                     }
-                    if(RELOAD){require(be.placement().x()!=0 && !be.placement().panels().isEmpty(),"restored world edit");}
+                    if(RELOAD){
+                        var panels=be.placement().panels();var face=panels.get("station_north");
+                        require(be.placement().x()!=0 && face!=null && face.equals(panels.get("station_south"))
+                            && face.lineColor().equals("B04736") && face.light().contains(0) && face.typefaces().get(0).contains("BIZ"),"restored world edit and paired artwork");
+                    }
                 }
                 if(at==68)FixtureWorldCheck.shot(mc,RELOAD?"reloaded":"original");
                 if(at==70 && RELOAD){System.out.println("FIXTURE_WORLD_PASS reload");System.out.println("JR_STATION_FIXTURES_PASS reload=true");mc.stop();return;}
@@ -125,9 +130,23 @@ public final class StationFixtureCheck {
                 if(at==121){
                     var ui=(FixtureScreen)mc.screen;ui.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow().setValue("开往广州南站");
                 }
+                if(at==122){var ui=(FixtureScreen)mc.screen;FixtureWorldCheck.button(ui,"中文 粗体");FixtureWorldCheck.button(ui,"线路色");}
+                if(at==124){
+                    var ui=(FixtureScreen)mc.screen;
+                    for(var widget:ui.children())if(widget instanceof net.minecraft.client.gui.components.AbstractWidget sw && sw.getClass().getSimpleName().equals("LinePalette")){
+                        ui.mouseClicked(sw.getX()+16,sw.getY()+28,0);ui.mouseDragged(sw.getX()+71,sw.getY()+19,0,55,-9);ui.mouseReleased(sw.getX()+71,sw.getY()+19,0);
+                    }
+                    ui.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow().setValue("B04736");
+                }
+                if(at==126)FixtureWorldCheck.shot(mc,"line-palette");
+                if(at==127){
+                    var ui=(FixtureScreen)mc.screen;FixtureWorldCheck.button(ui,"完成调色");FixtureWorldCheck.button(ui,"字库导入");
+                    FixtureWorldCheck.importFont(ui,"biz_udp_gothic_regular.ttf");FixtureWorldCheck.button(ui,"返回编辑");FixtureWorldCheck.button(ui,"本面应用到双面");
+                }
                 if(at==132){FixtureWorldCheck.shot(mc,"rotate");}
                 if(at==134)FixtureWorldCheck.button((FixtureScreen)mc.screen,"应用");
-                if(at==153){require(be.placement().x()!=0 && be.placement().yaw()!=0 && !be.placement().panels().isEmpty(),"saved transform");FixtureWorldCheck.shot(mc,"applied");}
+                if(at==153){require(be.placement().x()!=0 && be.placement().yaw()!=0 && be.placement().panels().size()==2,"saved transform");
+                    var front=be.placement().panels().get("station_north");require(front.equals(be.placement().panels().get("station_south")) && front.typefaces().get(0).contains("BIZ") && front.light().contains(0) && front.lineColor().equals("B04736"),"persisted paired artwork");FixtureWorldCheck.shot(mc,"applied");}
                 if(at==155)mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(START.getCenter(),Direction.SOUTH,START,false));
                 if(at==167){
                     var screen=(FixtureScreen)mc.screen;
@@ -146,7 +165,24 @@ public final class StationFixtureCheck {
                 }
                 if(at==214){var server=mc.getSingleplayerServer();var id=mc.player.getUUID();server.execute(()->{var p=server.getPlayerList().getPlayer(id);
                     var loc=pos(23);p.teleportTo(p.serverLevel(),loc.getX()+.5,loc.getY()-.70,loc.getZ()+2.4,180,6);p.getAbilities().flying=true;p.onUpdateAbilities();});}
-                if(at==235)FixtureWorldCheck.shot(mc,"led");
+                if(at==222){
+                    var loc=pos(23);mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(loc.getCenter(),Direction.SOUTH,loc,false));
+                }
+                if(at==228){
+                    var ui=(BoardScreen)mc.screen;
+                    var fields=ui.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
+                    require(fields.size()==6 && fields.getFirst().getX()>ui.width/2,"right-side content editor");
+                    FixtureWorldCheck.button(ui,"字库导入");
+                    for(int i=0;i<3;i++)FixtureWorldCheck.button(ui,"应用于");
+                    FixtureWorldCheck.importFont(ui,"source_han_bold.otf");FixtureWorldCheck.button(ui,"返回编辑");
+                    fields=ui.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
+                    fields.get(2).setValue("横浜");fields.get(3).setValue("Yokohama");
+                    FixtureWorldCheck.button(ui,"属性");FixtureWorldCheck.button(ui,"+角");FixtureWorldCheck.button(ui,"班次");
+                }
+                if(at==230){FixtureWorldCheck.button((BoardScreen)mc.screen,"字库导入");}
+                if(at==231){FixtureWorldCheck.shot(mc,"font-library");FixtureWorldCheck.button((BoardScreen)mc.screen,"返回编辑");}
+                if(at==232){FixtureWorldCheck.shot(mc,"departures-inspector");FixtureWorldCheck.button((BoardScreen)mc.screen,"应用");}
+                if(at==235){var led=(BoardEntity)mc.level.getBlockEntity(pos(23));require(led.design().displayFonts().get("destination").contains("Source Han") && led.design().manual().getFirst().destination().equals("横浜") && !led.design().manual().getFirst().via().isEmpty(),"saved service and stops");FixtureWorldCheck.shot(mc,"led");}
                 if(at==238){var server=mc.getSingleplayerServer();var id=mc.player.getUUID();server.execute(()->{var p=server.getPlayerList().getPlayer(id);
                     var loc=pos(24);p.teleportTo(p.serverLevel(),loc.getX()+.5,loc.getY()-.71,loc.getZ()+2.7,180,5);p.getAbilities().flying=true;p.onUpdateAbilities();});}
                 if(at==258)FixtureWorldCheck.shot(mc,"lcd");
@@ -228,7 +264,30 @@ public final class StationFixtureCheck {
                 }
                 System.out.println("FIXTURE_TEXT_ASPECT width="+width+" guide/LED/LCD");
             }
-            if(at==420){System.out.println("JR_STATION_FIXTURES_PASS reload="+RELOAD);mc.stop();}
+            if(at==416){
+                var server=mc.getSingleplayerServer();var id=mc.player.getUUID();
+                server.execute(()->{
+                    var p=server.getPlayerList().getPlayer(id);var loc=START.offset(0,0,4);
+                    p.serverLevel().setBlockAndUpdate(loc,BoardContent.GUIDE.block().get().defaultBlockState());
+                    p.teleportTo(p.serverLevel(),loc.getX()+.5,loc.getY(),loc.getZ()+2.8,180,19);
+                });
+            }
+            if(at==434){
+                var loc=START.offset(0,0,4);mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(loc.getCenter(),Direction.SOUTH,loc,false));
+            }
+            if(at==445){
+                var ui=(BoardScreen)mc.screen;
+                FixtureWorldCheck.button(ui,"←");FixtureWorldCheck.button(ui,"线路 JK");
+                FixtureWorldCheck.button(ui,"线路色");var hex=ui.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow();
+                hex.setValue("25895B");FixtureWorldCheck.button(ui,"完成调色");FixtureWorldCheck.button(ui,"中文 粗体");
+                FixtureWorldCheck.button(ui,"字库导入");FixtureWorldCheck.button(ui,"应用于");ui.onFilesDrop(List.of(java.nio.file.Path.of("C:/Windows/Fonts/msyh.ttc")));
+                FixtureWorldCheck.button(ui,"返回编辑");FixtureWorldCheck.button(ui,"本面应用到双面");FixtureWorldCheck.button(ui,"应用");
+            }
+            if(at==459){
+                var g=(BoardEntity)mc.level.getBlockEntity(START.offset(0,0,4));
+                require(g.design().front().equals(g.design().back()) && g.design().front().get(1).color().equals("25895B") && g.design().front().get(1).light() && !g.design().front().get(1).englishFont().isEmpty(),"guide palette and paired tiles");
+                System.out.println("JR_STATION_FIXTURES_PASS reload="+RELOAD);mc.stop();
+            }
         }catch(Throwable ex){ex.printStackTrace();System.out.println("JR_STATION_FIXTURES_FAILED");mc.stop();}
     }
 }

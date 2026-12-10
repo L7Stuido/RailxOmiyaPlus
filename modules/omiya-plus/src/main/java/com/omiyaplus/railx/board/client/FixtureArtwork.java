@@ -25,6 +25,29 @@ final class FixtureArtwork {
     private static BufferedImage read(String key,String slot)throws IOException{
         try(var in=Minecraft.getInstance().getResourceManager().open(texture(key,slot))){return ImageIO.read(in);}
     }
+    static String stripe(String key,String slot){
+        if(slot.startsWith("station_"))return "217448";
+        if(slot.startsWith("platform_") || slot.startsWith("led-head_"))return "1572AA";
+        return "";
+    }
+    private static void tint(BufferedImage image,BufferedImage blank,String key,String slot,String hex){
+        String original=stripe(key,slot);
+        if(original.isEmpty()||hex.isEmpty())return;
+        int old=Integer.parseInt(original,16),color=Integer.parseInt(hex,16);
+        for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
+            if((blank.getRGB(x,y)&0xffffff)!=old)continue;
+            int p=image.getRGB(x,y);
+            // Keep antialiased white lettering over the coloured strip.
+            float ink=Math.clamp(((p>>>16&255)-(old>>>16))/(float)(255-(old>>>16)),0,1);
+            int rgb=0;
+            for(int shift=0;shift<=16;shift+=8){
+                int channel=(color>>>shift)&255;
+                rgb|=Math.round(channel+(255-channel)*ink)<<shift;
+            }
+            image.setRGB(x,y,(p&0xff000000)|rgb);
+            blank.setRGB(x,y,0xff000000|color);
+        }
+    }
     private static ResourceLocation edited(Key k,BlockPos pos){
         var known=cache.get(k);if(known!=null)return known;
         try{
@@ -33,8 +56,9 @@ final class FixtureArtwork {
             var g=output.createGraphics();g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             try{
                 if(k.art.image().isEmpty()){
-                    g.drawImage(image,0,0,null);
-                    var bg=read(k.model,k.slot+"_blank");var fields=Fixture.mesh(k.model).slots().get(k.slot);
+                    var bg=read(k.model,k.slot+"_blank");
+                    tint(image,bg,k.model,k.slot,k.art.lineColor());g.drawImage(image,0,0,null);
+                    var fields=Fixture.mesh(k.model).slots().get(k.slot);
                     for(var entry:k.art.fields().entrySet()){
                         var f=fields.get(entry.getKey());
                         int x=(int)(w*f.x()),y=(int)(h*f.y()),width=Math.max(1,(int)Math.ceil(w*f.w())),height=Math.max(1,(int)Math.ceil(h*f.h()));
@@ -47,7 +71,8 @@ final class FixtureArtwork {
                             layer.setComposite(AlphaComposite.SrcOver);
                             layer.transform(transform);
                             String text=entry.getValue();
-                            Font font=SignFonts.select(text,k.art.fonts().getOrDefault(entry.getKey(),Fixture.Lettering.AUTO),Font.PLAIN,Math.max(1,(int)(height*(f.rotate()!=0?.65:.88))));
+                            Font font=SignFonts.select(text,k.art.fonts().getOrDefault(entry.getKey(),Fixture.Lettering.AUTO),Font.PLAIN,Math.max(1,(int)(height*(f.rotate()!=0?.65:.88))),k.art.light().contains(entry.getKey()));
+                            font=SignFonts.override(k.art.typefaces().get(entry.getKey()),font);
                             int measured=layer.getFontMetrics(font).stringWidth(text);
                             if(measured>width)font=font.deriveFont(Math.max(1f,(float)width*font.getSize()/measured));
                             layer.setFont(font);var metrics=layer.getFontMetrics();int spare=width-metrics.stringWidth(text);
@@ -69,6 +94,7 @@ final class FixtureArtwork {
     static void draw(BoardEntity board,BoardDesign design,Fixture.Placement placement,PoseStack pose,MultiBufferSource buffers,int light,boolean full){
         String key=board.fixture();var mesh=Fixture.mesh(key);var matrix=Fixture.transform(key,design,placement);
         boolean en=design.bilingual()&&board.getLevel()!=null&&board.getLevel().getGameTime()/100%2==1;
+        var feed=design.station().equals(board.design().station())&&design.track().equals(board.design().track())?board.feed():BoardFeed.MANUAL;
         for(var f:mesh.faces()){
             if(!Fixture.visible(f.group(),key,design.mount()))continue;
             String slot=f.slot();boolean live=Fixture.live(slot);var edit=placement.panels().get(slot);
@@ -76,8 +102,8 @@ final class FixtureArtwork {
             ResourceLocation tex;
             if(live){
                 int panel=slot.startsWith("lcd-")?'c'-slot.charAt(4):-1;
-                boolean sample=design.manual().isEmpty() && design.station().isEmpty() && board.feed().rows().isEmpty() && board.feed().notice().isBlank();
-                tex=sample?texture(key,slot):BoardFaces.face(design,board.kind(),board.feed(),false,en,board.getBlockPos(),panel);
+                boolean sample=design.displayFonts().isEmpty() && design.manual().isEmpty() && design.station().isEmpty() && feed.rows().isEmpty() && feed.notice().isBlank();
+                tex=sample?texture(key,slot):BoardFaces.face(design,board.kind(),feed,false,en,board.getBlockPos(),panel);
             }else tex=edit!=null?edited(new Key(key,slot,edit),board.getBlockPos()):texture(key,slot);
             var type=f.glass()?RenderType.entityTranslucent(tex):RenderType.entityCutoutNoCull(tex);
             var out=buffers.getBuffer(type);var part=Fixture.part(matrix,f.group(),board.isOpen());

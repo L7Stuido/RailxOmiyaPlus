@@ -97,12 +97,38 @@ final class FixtureWorldCheck {
             if(Math.abs(image.getWidth()-image.getHeight()*(design.width()-.056)/.53)>.51)throw new AssertionError("guide aspect");
         }
     }
+    static void importFont(FixtureScreen screen,String file)throws Exception{
+        var dir=Minecraft.getInstance().gameDirectory.toPath();
+        var path=dir.resolve(file);
+        try(var stream=Fixture.class.getResourceAsStream("/assets/railxomiyaplus/sign_fonts/"+file)){
+            java.nio.file.Files.copy(Objects.requireNonNull(stream),path,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        screen.onFilesDrop(List.of(path));
+    }
     static void font(Minecraft mc)throws Exception{
         var select=Class.forName("com.omiyaplus.railx.board.client.SignFonts").getDeclaredMethod("select",String.class,Fixture.Lettering.class,int.class,int.class);
         select.setAccessible(true);
+        var registry=select.getDeclaringClass().getDeclaredField("available");registry.setAccessible(true);
+        @SuppressWarnings("unchecked") var available=(Map<String,java.awt.Font>)registry.get(null);
+        var backup=new HashMap<>(available);available.clear();
+        try{
+            var selected=(java.awt.Font)select.invoke(null,"日本語",Fixture.Lettering.JA,0,18);
+            if(!selected.getFamily(Locale.ENGLISH).equals("BIZ UDPGothic"))throw new AssertionError(selected);
+            var cn=(java.awt.Font)select.invoke(null,"站台",Fixture.Lettering.ZH,0,18);
+            if(!cn.getFontName(Locale.ENGLISH).contains("Source Han Sans"))throw new AssertionError(cn);
+            System.out.println("BUNDLED_FONT_FALLBACK "+selected.getFontName(Locale.ENGLISH)+" / "+cn.getFontName(Locale.ENGLISH));
+        }finally{available.putAll(backup);}
         for(String s:List.of("开往广州南站","さいたま新都心")){
             var f=(java.awt.Font)select.invoke(null,s,Fixture.Lettering.AUTO,0,20);
-            if(!f.getFamily(Locale.ENGLISH).equalsIgnoreCase(s.startsWith("开")?"Microsoft YaHei":"JNR_Font"))throw new AssertionError(s+" resolved font "+f.getFamily(Locale.ENGLISH));
+            var type=select.getDeclaringClass();var chosen=type.getDeclaredMethod("chineseFamily");chosen.setAccessible(true);
+            if(s.startsWith("开")){
+                var weights=type.getDeclaredMethod("select",String.class,Fixture.Lettering.class,int.class,int.class,boolean.class);weights.setAccessible(true);
+                var thin=(java.awt.Font)weights.invoke(null,s,Fixture.Lettering.AUTO,0,20,true);
+                if(f.equals(thin))throw new AssertionError("Chinese weight did not change");
+                System.out.println("FIXTURE_ZH_WEIGHT "+f+" / "+thin);
+            }
+            System.out.println("FIXTURE_FONT "+s+" "+f.getFontName(Locale.ENGLISH));
+            if(s.startsWith("开")?!f.getFamily(Locale.ENGLISH).startsWith((String)chosen.invoke(null)):!f.getFamily(Locale.ENGLISH).equalsIgnoreCase(available.containsKey("JNR_Font")?"JNR_Font":"BIZ UDPGothic"))throw new AssertionError(s+" resolved font "+f.getFamily(Locale.ENGLISH));
         }
     }
 }

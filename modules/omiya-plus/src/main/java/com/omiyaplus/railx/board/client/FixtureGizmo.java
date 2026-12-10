@@ -41,7 +41,7 @@ public final class FixtureGizmo {
         var origin=Vec3.atLowerCornerOf(board.getBlockPos()).add(.5+p.x()/16d,p.y()/16d+(board.fixture().isEmpty()?.55:0),.5+p.z()/16d).subtract(event.getCamera().getPosition());
         var clip=new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
         var center=project(origin,clip,ui.width,ui.height);edges.clear();if(center==null)return;
-        double yaw=(board.design().heading()+p.yaw())*Math.PI/128+(board.fixture().isEmpty()?0:Math.PI);
+        double yaw=(ui.design().heading()+p.yaw())*Math.PI/128+(board.fixture().isEmpty()?0:Math.PI);
         for(int axis=0;axis<3;axis++){
             if(!ui.rotate){
                 var end=project(origin.add(UNIT[axis].scale(RADIUS)),clip,ui.width,ui.height);
