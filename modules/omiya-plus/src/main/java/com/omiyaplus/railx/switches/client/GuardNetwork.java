@@ -101,9 +101,90 @@ final class GuardNetwork {
             line=joinEnd(original,line,piece,false,edit.a(),tracks,plan,neighbours);
         if(edit.joinEnd() && line.attachedEnd==null)
             line=joinEnd(original,line,piece,true,edit.b(),tracks,plan,neighbours);
-        return line;
+        line=foldWing(line,piece,false,tracks,plan,neighbours,original);
+        return foldWing(line,piece,true,tracks,plan,neighbours,original);
     }
 
+    private static Line foldWing(Line line,TurnoutLayout.Piece piece,boolean end,List<TurnoutLayout.Track> tracks,
+                                 TurnoutLayout.Plan plan,List<Line> neighbours,Line original){
+        var target=end?line.attachedEnd:line.attachedTo;
+        if(target==null)return line;
+        // Work from the resolved attachment: guard IDs, endpoint edits and seam selection
+        // all refer to the original piece, including pieces discovered from the other toe.
+        var fixed=end?line.points.getLast():line.points.getFirst();
+        var frame=piece.track().route().at(end?piece.to():piece.from());
+        var bare=new TurnoutLayout.Piece(piece.track(),piece.side(),piece.from(),piece.to(),false,false);
+        var from=bare.center(frame.distance());
+        int boundary=-1;
+        for(int i=0;i<line.points.size();i++)
+            if(line.points.get(i).center.distanceToSqr(from)<.0001){boundary=i;break;}
+        if(boundary<0 || (end?line.points.size()-1-boundary:boundary)<2)return line;
+        var start=line.points.get(boundary);
+        var incoming=frame.forward().scale(end?1:-1);
+        var at=target.route().project(fixed.center);
+        var outgoing=at.forward().scale(Math.signum(at.forward().dot(incoming)));
+        var connector=wingConnector(start.center,incoming,fixed.center,outgoing);
+        if(connector.isEmpty())return line;
+        var coords=new ArrayList<Vec3>();var ups=new ArrayList<Vec3>();
+        for(var p:line.points){coords.add(p.center);ups.add(p.up);}
+        int first=end?boundary:0, last=end?coords.size()-1:boundary;
+        coords.subList(first,last+1).clear();ups.subList(first,last+1).clear();
+        if(!end)Collections.reverse(connector);
+        coords.addAll(first,connector);
+        var startUp=end?start.up:fixed.up;
+        var endUp=end?fixed.up:start.up;
+        for(int i=0;i<connector.size();i++)
+            ups.add(first+i,startUp.lerp(endUp,i/(double)(connector.size()-1)).normalize());
+        var bent=line(line.track,line.side,coords,ups,false);
+        var candidate=alignSeams(new Line(line.track,line.side,bent.points,false,line.attachedTo,line.attachedEnd));
+        var obstacles=approachOccupancy(tracks,List.of(),plan.assembly(),line.attachedTo,line.attachedEnd);
+        for(var other:neighbours)if(other!=original)reserve(obstacles,other);
+        double width=line.track.width();
+        var bounds=new net.minecraft.world.phys.AABB(start.center,fixed.center).inflate(width+start.center.distanceTo(fixed.center)*.3);
+        var channels=plan.cuts().stream().filter(c->c.bounds().intersects(bounds)).map(FlangeCut::planes).toList();
+        for(int j=Math.max(1,first);j<Math.min(candidate.points.size(),first+connector.size()+1);j++){
+            var a=candidate.points.get(j-1);var b=candidate.points.get(j);
+            if(!clear(a,b,width,obstacles))return line;
+            // Test the actual mitered strip. A spherical margin rejects the legitimate
+            // tangent contact between a straight wing and the edge of its flangeway.
+            for(var channel:channels)if(channel.stream().noneMatch(plane->
+                plane.distance(a.center)+width*Math.abs(plane.normal().dot(a.lateral))<=1e-7 &&
+                plane.distance(b.center)+width*Math.abs(plane.normal().dot(b.lateral))<=1e-7))return line;
+        }
+        return candidate;
+    }
+    /** Intersect the two tangent rays in the rail plane. Keep their bend local to the throat. */
+    static List<Vec3> wingConnector(Vec3 start,Vec3 incoming,Vec3 end,Vec3 outgoing) {
+        var chord=end.subtract(start);
+        var normal=incoming.cross(outgoing);
+        double det=normal.lengthSqr();
+        if(det>1e-5 && incoming.dot(outgoing)>.75){
+            double before=chord.cross(outgoing).dot(normal)/det;
+            double after=incoming.cross(chord).dot(normal)/det;
+            var left=start.add(incoming.scale(before));
+            var right=end.subtract(outgoing.scale(after));
+            if(before>.08 && after>.08 && left.distanceToSqr(right)<.0004){
+                // A short bend between the two tangent legs, centred on their intersection.
+                double trim=Math.min(1/16d,Math.min(before,after)*.25);
+                var a=left.subtract(incoming.scale(trim));
+                var b=right.add(outgoing.scale(trim));
+                var corner=left.lerp(right,.5);
+                var points=new ArrayList<Vec3>();
+                points.add(start);
+                sampleLeg(points,a);
+                points.add(a.lerp(corner,.5).lerp(corner.lerp(b,.5),.5));
+                points.add(b);
+                sampleLeg(points,end);
+                return points;
+            }
+        }
+        return List.of();
+    }
+    private static void sampleLeg(List<Vec3> points,Vec3 end){
+        var start=points.getLast();
+        int steps=Math.max(1,(int)Math.ceil(start.distanceTo(end)/.15));
+        for(int i=1;i<=steps;i++)points.add(i==steps?end:start.lerp(end,(double)i/steps));
+    }
     private record Seam(TurnoutLayout.Track target,double station,double score){}
     private static Line joinEnd(Line original,Line line,TurnoutLayout.Piece piece,boolean end,
                                 com.omiyaplus.railx.switches.GuardPlan.Join mode,List<TurnoutLayout.Track> tracks,TurnoutLayout.Plan plan,List<Line> neighbours){

@@ -62,5 +62,50 @@ class FixedFrogNoseTest {
             }
         }
     }
+    @Test void twoCoincidentMilledEndsProduceOneExtendedTipAndRespectTheChannel(){
+        var straight=new Vec3(0,0,1);
+        var diagonal=new Vec3(.3,0,1).normalize();
+        var returns=new ArrayList<GuardNetwork.Interval>();
+        for(var tangent:List.of(straight,diagonal)){
+            var offset=tangent.cross(new Vec3(0,1,0)).scale(-.965);
+            var route=TurnoutGeometryV3Test.line(offset.subtract(tangent.scale(5)),offset.add(tangent.scale(5)));
+            var track=new TurnoutLayout.Track(route,10,.096,.14,0,1,"toe");
+            returns.add(new GuardNetwork.Interval(track,1,3,5));
+        }
+        var axis=straight.add(diagonal).normalize();
+        var right=axis.cross(new Vec3(0,1,0));
+        var channel=new FlangeCut(axis.scale(-.22),axis,right,new Vec3(0,1,0),.02,-.2,.2);
+        for(var cuts:List.of(List.<FlangeCut>of(),List.of(channel))){
+            var plan=new TurnoutLayout.Plan(cuts,List.of(),List.of(),new TurnoutAssembly(List.of()));
+            var noses=FixedFrogNose.plan(plan,returns,List.of());
+            assertEquals(1,noses.size());
+            var nose=noses.getFirst();
+            assertNotSame(nose.a(),nose.b());
+            assertEquals(cuts.isEmpty()?.25:.125,-nose.tip().dot(axis),1e-6);
+            assertEquals(0,nose.tip().dot(right),1e-6);
+        }
+    }
+
+    @Test void wingBendHasTwoTangentLegsAndAShortRoundedKnee(){
+        var start=Vec3.ZERO;var axis=new Vec3(0,0,1);
+        for(double sign:new double[]{-1,1}){
+            var outgoing=new Vec3(sign*.3,0,1).normalize();
+            var corner=new Vec3(0,0,1.25);
+            var end=corner.add(outgoing.scale(1.5));
+            var points=GuardNetwork.wingConnector(start,axis,end,outgoing);
+            assertEquals(start,points.getFirst());assertEquals(end,points.getLast());
+            int interior=0;
+            for(var point:points){
+                double entryError=point.subtract(start).cross(axis).length();
+                double exitError=point.subtract(end).cross(outgoing).length();
+                if(Math.min(entryError,exitError)>1e-6){
+                    assertTrue(point.distanceTo(corner)<1/16d);
+                    interior++;
+                }
+            }
+            assertEquals(1,interior);
+        }
+    }
+
     private static List<List<double[]>> export(List<List<BladeMesh.Vertex>> mesh){return mesh.stream().map(p->p.stream().map(v->new double[]{v.position().x,v.position().y,v.position().z}).toList()).toList();}
 }

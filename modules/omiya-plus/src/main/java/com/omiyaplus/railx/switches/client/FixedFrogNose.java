@@ -5,6 +5,8 @@ import java.util.*;
 
 /** A fixed V nose replaces the blunt end left where two wing returns meet. */
 final class FixedFrogNose {
+    static final double TIP_EXTENSION=.25;
+
     record Arm(TurnoutLayout.Track track,int side,double crossing,double heel) {
         int direction(){return heel>=crossing?1:-1;}
     }
@@ -23,7 +25,7 @@ final class FixedFrogNose {
             var a=crossing.a();var b=crossing.b();
             // Both original rails must already end at this crossing. Free guard
             // ends and ordinary X crossings are not a merged V nose.
-            double fromA=returnedFrom(returns,a,crossing.sa()),fromB=returnedFrom(returns,b,crossing.sb());
+            double fromA=returnedFrom(returns,a.track(),a.side(),crossing.sa()),fromB=returnedFrom(returns,b.track(),b.side(),crossing.sb());
             if(!Double.isFinite(fromA)||!Double.isFinite(fromB))continue;
             int da=fromA<crossing.sa()?1:-1,db=fromB<crossing.sb()?1:-1;
             var fa=a.track().route().at(crossing.sa());var fb=b.track().route().at(crossing.sb());
@@ -54,7 +56,50 @@ final class FixedFrogNose {
             var nose=new Nose(arm,arm,track.route().rail(station,interval.side()),frame.forward(),frame.up(),0);
             if(clear(nose,protectedRails))result.add(nose);
         }
-        return List.copyOf(result);
+        return extendFixedPoints(result,protectedRails,returns,layout.cuts());
+    }
+
+    private static List<Nose> extendFixedPoints(List<Nose> original,List<GuardNetwork.Interval> protectedRails,
+                                                List<GuardNetwork.Interval> returns,List<FlangeCut> channels){
+        var extended=new ArrayList<Nose>();
+        var consumed=Collections.newSetFromMap(new IdentityHashMap<Nose,Boolean>());
+        for(var nose:original){
+            if(consumed.contains(nose))continue;
+            var other=nose;
+            if(nose.a==nose.b){
+                // Opposite discovery directions can yield two individually milled arms
+                // at exactly the same V. Grow one common tip along their bisector.
+                for(var next:original){
+                    if(next==nose || consumed.contains(next) || next.a!=next.b || nose.tip.distanceToSqr(next.tip)>.0004)continue;
+                    double dot=nose.axis.dot(next.axis);
+                    if(dot>.8 && dot<.9998){other=next;break;}
+                }
+                if(other==nose){extended.add(nose);continue;}
+            }
+            var axis=nose.axis.add(other.axis).normalize();
+            double delta=TIP_EXTENSION;
+            for(var arm:List.of(nose.a,other.b)){
+                double from=returnedFrom(returns,arm.track,arm.side,arm.crossing);
+                if(!Double.isFinite(from)){delta=0;break;}
+                delta=Math.min(delta,Math.abs(from-arm.crossing)-nose.lead-.05);
+            }
+            var origin=nose.tip.lerp(other.tip,.5);
+            var tread=origin.add(0,3/16d,0);
+            // A narrow frog may already end at the boundary of a flange channel.
+            // Reduce the extra lead until its full centre line clears both channels.
+            while(delta>=1/64d){
+                var end=tread.subtract(axis.scale(delta));
+                if(channels.stream().noneMatch(c->c.intersects(tread,end,.002)))break;
+                delta*=.5;
+            }
+            if(delta>=1/64d){
+                var tip=origin.subtract(axis.scale(delta));
+                var candidate=new Nose(nose.a,other.b,tip,axis,nose.up.add(other.up).normalize(),nose.lead+delta);
+                if(clear(candidate,protectedRails)){extended.add(candidate);consumed.add(other);continue;}
+            }
+            extended.add(nose);
+        }
+        return List.copyOf(extended);
     }
     private static boolean clear(Nose nose,List<GuardNetwork.Interval> blocked){
         for(var arm:List.of(nose.a,nose.b))for(var other:blocked){var mapped=GuardNetwork.map(other,arm.track);
@@ -62,9 +107,9 @@ final class FixedFrogNose {
             if(mapped!=null&&mapped.side()==arm.side&&mapped.to()>Math.min(start,arm.heel)&&mapped.from()<Math.max(start,arm.heel))return false;}
         return true;
     }
-    private static double returnedFrom(List<GuardNetwork.Interval> intervals,TurnoutLayout.Segment segment,double station){
-        for(var interval:intervals){var mapped=GuardNetwork.map(interval,segment.track());
-            if(mapped==null||mapped.side()!=segment.side())continue;
+    private static double returnedFrom(List<GuardNetwork.Interval> intervals,TurnoutLayout.Track track,int side,double station){
+        for(var interval:intervals){var mapped=GuardNetwork.map(interval,track);
+            if(mapped==null||mapped.side()!=side)continue;
             if(Math.abs(mapped.to()-station)<.04&&mapped.from()<station-.3)return mapped.from();
             if(Math.abs(mapped.from()-station)<.04&&mapped.to()>station+.3)return mapped.to();}
         return Double.NaN;
