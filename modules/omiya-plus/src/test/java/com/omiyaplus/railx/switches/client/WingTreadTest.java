@@ -3,6 +3,7 @@ package com.omiyaplus.railx.switches.client;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WingTreadTest {
@@ -58,6 +59,32 @@ class WingTreadTest {
         var mesh=GuardMesh.buildWing(line,STEEL);
         check(mesh,3.3,.04,TOP);
         check(mesh,3.3,.12,SIDE);
+    }
+
+    @Test void swingNoseWingsHavePolishedApproachesAndRustyFreeEndsOnBothBranches() {
+        for (double gauge : new double[]{TrackGauge.STANDARD_HALF, TrackGauge.NARROW_HALF}) {
+            for (boolean mirror : new boolean[]{false, true}) {
+                var tracks = TurnoutGeometryV7Test.fork(gauge, WIDTH, mirror, 32);
+                var cores = MovableFrog.plan(tracks, TurnoutLayout.plan(tracks), Set.copyOf(tracks));
+                var core = cores.stream().filter(SwingFrog::supports).findFirst().orElseThrow();
+                var shape = SwingFrog.build(core, STEEL, STEEL);
+                for (var arm : List.of(core.a(), core.b())) {
+                    var other = arm == core.a() ? core.b() : core.a();
+                    double approach = arm.crossing() - (arm.reach() + SwingFrog.lead(core)) / 2;
+                    var running = arm.track().route().rail(approach, arm.side());
+                    assertTrue(covers(shape.wings(), running, TOP));
+                    assertFalse(covers(shape.wings(), running, SIDE));
+
+                    var route = other.track().route();
+                    double flank = other.crossing() + other.clearance() * .65;
+                    var outside = route.rail(flank, other.side());
+                    var right = route.at(flank).right();
+                    double offset = arm.track().width() + other.track().width() + arm.track().gap();
+                    var ends = List.of(outside.add(right.scale(offset)), outside.add(right.scale(-offset)));
+                    assertTrue(ends.stream().anyMatch(p -> covers(shape.wings(), p, SIDE) && !covers(shape.wings(), p, TOP)));
+                }
+            }
+        }
     }
 
     @Test void bothEndsLoseTheirPolishAsTheWingLeavesTheRunningStrip() {

@@ -31,7 +31,7 @@ final class SwingFrog {
         List<List<BladeMesh.Vertex>> wings=new ArrayList<>();List<FlangeCut> obstacles=new ArrayList<>();
         for(boolean first:new boolean[]{true,false}){
             var arm=first?core.a():core.b();var other=first?core.b():core.a();var source=first?sourceA:sourceB;
-            var line=wing(core,arm,other);wings.addAll(GuardMesh.build(line,source));
+            var line=wing(core,arm,other);wings.addAll(GuardMesh.buildWing(line,source));
             for(int i=1;i<line.points().size();i++){
                 var a=line.points().get(i-1);var b=line.points().get(i);var f=b.center().subtract(a.center()).normalize();
                 var right=f.cross(a.up()).normalize();double width=arm.track().width()+.0005;
