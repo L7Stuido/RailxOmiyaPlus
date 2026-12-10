@@ -23,7 +23,7 @@ public final class FixtureSelection {
         e.setCanceled(true);
         var pose=e.getPoseStack();var delta=Vec3.atLowerCornerOf(pos).subtract(e.getCamera().getPosition());
         var lines=e.getMultiBufferSource().getBuffer(RenderType.lines());var base=Fixture.transform(b.fixture(),b.design(),b.placement());
-        for(var box:Fixture.selection(b.fixture(),b.design())){
+        for(var box:Fixture.selection(b.fixture(),b.design(),b.placement(),b.isOpen())){
             if(!Fixture.visible(box.group(),b.fixture(),b.design().mount()))continue;
             pose.pushPose();pose.translate(delta.x,delta.y,delta.z);pose.mulPose(Fixture.part(base,box.group(),b.isOpen()));
             LevelRenderer.renderLineBox(pose,lines,Fixture.local(box).inflate(.002),0,0,0,.45f);pose.popPose();

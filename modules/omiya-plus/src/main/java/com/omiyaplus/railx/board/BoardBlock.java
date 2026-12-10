@@ -28,13 +28,28 @@ public final class BoardBlock extends Block implements EntityBlock {
     }
     @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,@Nullable LivingEntity placer,ItemStack stack){
         super.setPlacedBy(level,pos,state,placer,stack);
-        if(!level.isClientSide && placer!=null && level.getBlockEntity(pos) instanceof BoardEntity b){
+        if(level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof BoardEntity b){
             // Facing the builder. Heading 0 has its front normal towards +Z.
-            int heading=Math.round((180-placer.getYRot())/90f)*(BoardDesign.STEPS/4);
-            b.edit(b.design().rotate(heading));
+            int heading=placer == null ? b.design().heading() : Math.round((180-placer.getYRot())/90f)*(BoardDesign.STEPS/4);
+            var placement=b.placement();
+            if (Fixture.stationSign(fixture)) {
+                var name=SignalsReader.stationNameAt(server,pos);
+                if (name.isPresent()) {
+                    var panels=new java.util.HashMap<>(placement.panels());
+                    for (String slot : Fixture.mesh(fixture).slots().keySet()) {
+                        var art=panels.getOrDefault(slot,new Fixture.Art(java.util.Map.of(),""));
+                        if (art.image().isEmpty() && !art.fields().containsKey(0))
+                            panels.put(slot,Fixture.stationName(art,name.get()));
+                    }
+                    placement=new Fixture.Placement(placement.x(),placement.y(),placement.z(),placement.pitch(),placement.yaw(),placement.roll(),panels,placement.width16(),placement.height16(),placement.gateModel());
+                }
+            }
+            b.applyDesignAndPlacement(b.design().rotate(heading),placement);
         }
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+        if(fixture.equals("service-gate") && stack.getItem() instanceof com.omiyaplus.railx.station.StationTool tool && tool.kind.railing())
+            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if(!AllItems.WRENCH.isIn(stack))return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if(player instanceof ServerPlayer p && BoardNetwork.editable(p,pos)!=null)BoardNetwork.open(p,pos);
         return ItemInteractionResult.sidedSuccess(level.isClientSide);

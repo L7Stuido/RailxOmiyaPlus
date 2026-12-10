@@ -23,7 +23,8 @@ public final class BoardNetwork {
     public record Edit(BlockPos pos,int revision,String design) implements CustomPacketPayload{
         static final Type<Edit> ID=id("edit_board");public Type<Edit> type(){return ID;}
     }
-    public record Adjust(BlockPos pos,int revision,String placement,String design) implements CustomPacketPayload{
+    public record Adjust(BlockPos pos,int revision,String placement,String design,int count,int spacing) implements CustomPacketPayload{
+        public Adjust(BlockPos pos,int revision,String placement,String design){this(pos,revision,placement,design,1,24);}
         static final Type<Adjust> ID=id("adjust_fixture");public Type<Adjust> type(){return ID;}
     }
     public record UseFixture(BlockPos pos,net.minecraft.world.InteractionHand hand) implements CustomPacketPayload{
@@ -49,6 +50,11 @@ public final class BoardNetwork {
     }
     public static void open(ServerPlayer p,BlockPos pos){
         var b=editable(p,pos);if(b==null)return;
+        if (Fixture.stationSign(b.fixture())) {
+            var name=SignalsReader.stationNameAt(p.serverLevel(),pos);
+            PacketDistributor.sendToPlayer(p,new Open(pos,BoardDesign.JSON.toJson(name.orElse(""))));
+            return;
+        }
         var catalog=b.kind()==BoardDesign.Kind.GUIDE?java.util.List.of():SignalsReader.catalog(p.serverLevel());
         var list=new com.google.gson.JsonArray();int size=2;
         for(var station:catalog){
@@ -58,7 +64,7 @@ public final class BoardNetwork {
         PacketDistributor.sendToPlayer(p,new Open(pos,list.toString()));
     }
     public static void register(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("railxomiyaplus").versioned("board-2");
+        var r=e.registrar("railxomiyaplus").versioned("board-4");
         r.playToServer(UseFixture.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeEnum(p.hand);},
             b->new UseFixture(b.readBlockPos(),b.readEnum(net.minecraft.world.InteractionHand.class))),(msg,ctx)->ctx.enqueueWork(()->{
                 var p=(ServerPlayer)ctx.player();var level=p.serverLevel();var stack=p.getItemInHand(msg.hand);
@@ -78,8 +84,8 @@ public final class BoardNetwork {
                     entity.edit(d);
                 }catch(RuntimeException ex){p.displayClientMessage(Component.literal("牌面保存失败："+ex.getMessage()),false);}
             }));
-        r.playToServer(Adjust.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeInt(p.revision);b.writeUtf(p.placement,16384);b.writeUtf(p.design,16384);},
-            b->new Adjust(b.readBlockPos(),b.readInt(),b.readUtf(16384),b.readUtf(16384))),(msg,ctx)->ctx.enqueueWork(()->{
+        r.playToServer(Adjust.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeInt(p.revision);b.writeUtf(p.placement,16384);b.writeUtf(p.design,16384);b.writeVarInt(p.count);b.writeVarInt(p.spacing);},
+            b->new Adjust(b.readBlockPos(),b.readInt(),b.readUtf(16384),b.readUtf(16384),b.readVarInt(),b.readVarInt())),(msg,ctx)->ctx.enqueueWork(()->{
                 var player=(ServerPlayer)ctx.player();var entity=editable(player,msg.pos);if(entity==null)return;
                 if(entity.revision()!=msg.revision){player.displayClientMessage(Component.literal("设施已更改，请重新打开"),false);return;}
                 try{
@@ -89,7 +95,12 @@ public final class BoardNetwork {
                     var design=BoardDesign.parse(msg.design);
                     for(var tile:java.util.stream.Stream.concat(design.front().stream(),design.back().stream()).toList())
                         if(tile.image().matches("[a-f0-9]{64}")&&!Files.isRegularFile(path(player,tile.image())))throw new IllegalArgumentException("请先导入图标");
-                    entity.applyDesignAndPlacement(design,next);
+                    next.validate(entity.fixture());
+                    if(!next.gateModel().isEmpty() && !next.gateModel().equals(entity.placement().gateModel())
+                        && (!DoorAssets.validated(com.omiyaplus.railx.platform.door.DoorServer.assets(player.serverLevel()),next.gateModel(),false)
+                            || com.omiyaplus.railx.station.StationModels.isFacility(next.gateModel())))
+                        throw new IllegalArgumentException("请先上传闸门模型");
+                    GateArray.apply(player,entity,design,next,msg.count(),msg.spacing());
                 }catch(RuntimeException ex){player.displayClientMessage(Component.literal("设施保存失败："+ex.getMessage()),false);}
             }));
         r.playToClient(Open.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeUtf(p.catalog,200000);},

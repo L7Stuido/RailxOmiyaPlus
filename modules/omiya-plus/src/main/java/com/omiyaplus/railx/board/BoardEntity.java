@@ -14,13 +14,30 @@ public final class BoardEntity extends BlockEntity {
     private String lastAnnouncement="";
     private Fixture.Placement placement=Fixture.Placement.ZERO;
     private boolean open;
+    private float startPhase;
+    private long phaseTick=Long.MIN_VALUE;
+    private final java.util.Map<java.util.UUID,Integer> approachSides=new java.util.HashMap<>();
+    public float gatePhase(float partial){
+        if(level==null || phaseTick==Long.MIN_VALUE)return open?1:0;
+        float duration=5;
+        if(!placement.gateModel().isEmpty()){
+            var model=com.omiyaplus.railx.platform.door.DoorAssets.model(placement.gateModel());
+            if(model!=null)duration=(float)(20*model.seconds);
+        }
+        float elapsed=Math.clamp((level.getGameTime()-phaseTick+partial)/duration,0,1);
+        return open?Math.min(1,startPhase+elapsed):Math.max(0,startPhase-elapsed);
+    }
     private net.minecraft.world.phys.shapes.VoxelShape outline;
     public String fixture(){return ((BoardBlock)getBlockState().getBlock()).fixture;}
     public Fixture.Placement placement(){return placement;}
     public boolean isOpen(){return open;}
     public void setOpen(boolean value){if(open!=value){open=value;changedFixture();}}
-    public void placeFixture(Fixture.Placement value){value.validate(fixture());placement=value;changedFixture();}
-    private void changedFixture(){revision++;outline=null;setChanged();if(level!=null){FixtureCollisions.update(this);sync();}}
+    public void placeFixture(Fixture.Placement value){value.validate(fixture());placement=value;revision++;changedFixture();}
+    public void refreshShape(){
+        outline=null;
+        FixtureCollisions.update(this);
+    }
+    private void changedFixture(){outline=null;setChanged();if(level!=null){FixtureCollisions.update(this);sync();}}
     public net.minecraft.world.phys.shapes.VoxelShape outline(){
         if(outline==null){
             var boxes=Fixture.boxes(fixture(),design,placement,open);
@@ -43,6 +60,11 @@ public final class BoardEntity extends BlockEntity {
     }
     @Override public void onLoad(){
         super.onLoad();
+        if(level instanceof ServerLevel server && !placement.gateModel().isEmpty()){
+            var id=placement.gateModel();
+            try{com.omiyaplus.railx.platform.door.DoorAssets.load(com.omiyaplus.railx.platform.door.DoorServer.assets(server),id,false);}
+            catch(java.io.IOException|IllegalArgumentException e){com.mojang.logging.LogUtils.getLogger().warn("Could not load gate model {}",id,e);}
+        }
         FixtureCollisions.update(this);
         if(level!=null && level.isClientSide)rebuildModel();
     }
@@ -68,13 +90,24 @@ public final class BoardEntity extends BlockEntity {
         var m=Fixture.transform(fixture(),design,placement);
         var center=m.transformPosition(new org.joml.Vector3f());
         var at=net.minecraft.world.phys.Vec3.atLowerCornerOf(worldPosition).add(center.x,center.y,center.z);
+        var visiting=new java.util.HashSet<java.util.UUID>();
         m.invert();boolean occupied=false;
         for(var player:level.players()){
             if(player.isSpectator()||player.distanceToSqr(at)>5)continue;
             var loc=player.position().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(worldPosition));
             var point=m.transformPosition(loc.toVector3f());
-            if(Math.abs(point.x)<.75 && Math.abs(point.z)<1.75 && Math.abs(point.y)<1.5){occupied=true;break;}
+            if(Math.abs(point.x)<.75 && Math.abs(point.z)<1.75 && Math.abs(point.y)<1.5){
+                occupied=true;
+                if(Math.abs(point.x)>(fixture().equals("wide-gate")?.48:.32))continue;
+                var id=player.getUUID();visiting.add(id);
+                if(Math.abs(point.z)<.10)continue;
+                int side=point.z<0?-1:1;
+                var previous=approachSides.put(id,side);
+                if(previous!=null && previous!=side)level.playSound(null,at.x,at.y+.8,at.z,
+                    net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BIT.value(),net.minecraft.sounds.SoundSource.BLOCKS,.55f,1.8f);
+            }
         }
+        approachSides.keySet().retainAll(visiting);
         setOpen(occupied||level.hasNeighborSignal(worldPosition));
     }
     public void announce(ServerLevel level,String message){
@@ -100,7 +133,10 @@ public final class BoardEntity extends BlockEntity {
         var oldState=new FixtureState(design.heading(),design.width(),design.mount(),placement,open);
         super.loadAdditional(n,p);if(n.contains("Design")) design=BoardDesign.parse(n.getString("Design"));revision=n.getInt("Revision");
         placement=n.contains("FixturePlacement")?Fixture.Placement.parse(n.getString("FixturePlacement")):Fixture.Placement.ZERO;
-        lastAnnouncement=n.getString("LastAnnouncement");open=n.getBoolean("FixtureOpen");
+        lastAnnouncement=n.getString("LastAnnouncement");
+        boolean nextOpen=n.getBoolean("FixtureOpen");
+        if(nextOpen!=open && level!=null){startPhase=gatePhase(0);phaseTick=level.getGameTime();}
+        open=nextOpen;
         var newState=new FixtureState(design.heading(),design.width(),design.mount(),placement,open);
         if(!newState.equals(oldState)){outline=null;if(level!=null && level.isClientSide){rebuildModel();FixtureCollisions.update(this);}}
         feed=n.contains("Display")?BoardDesign.JSON.fromJson(n.getString("Display"),BoardFeed.class):BoardFeed.MANUAL;

@@ -17,7 +17,7 @@ public final class SignalsReader {
     private static final Map<View,BoardFeed> views=new HashMap<>();
     private static MinecraftServer current;
     private static long epoch=-1;
-    private static Method get,stations,getStation,routes,passenger,operations,snapshot,departing;
+    private static Method get,stations,getStation,routes,passenger,operations,snapshot,departing,contains;
     private static PublishedBoards published;
     private static Map<String,String> names=Map.of();
     private static boolean initialized, warned;
@@ -51,6 +51,26 @@ public final class SignalsReader {
     }
     private static void warn(Exception ex){
         if(!warned){warned=true;LogUtils.getLogger().warn("OmiyaSignals display data unavailable",ex);}
+    }
+    /** A name is unambiguous only inside one station of this dimension. */
+    public static Optional<String> stationNameAt(ServerLevel level, net.minecraft.core.BlockPos pos) {
+        if (!ready()) return Optional.empty();
+        try {
+            String dimension = level.dimension().location().toString();
+            String match = null;
+            for (var zone : (Collection<?>) stations.invoke(get.invoke(null, level.getServer()))) {
+                if (!dimension.equals(string(zone,"dimension"))) continue;
+                if (contains == null) contains = zone.getClass().getMethod("contains", double.class, double.class);
+                if (!(boolean) contains.invoke(zone, pos.getX() + .5, pos.getZ() + .5)) continue;
+                if (match != null) return Optional.empty();
+                match = string(zone,"name");
+            }
+            if (match == null || match.isBlank()) return Optional.empty();
+            return Optional.of(BoardDesign.clean(match,96));
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            warn(ex);
+            return Optional.empty();
+        }
     }
     private static Choice choice(Object station)throws ReflectiveOperationException{
         var tracks=new ArrayList<Choice>();

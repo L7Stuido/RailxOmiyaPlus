@@ -7,7 +7,7 @@ import com.simibubi.create.AllItems;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
+import com.omiyaplus.railx.board.client.InspectorButton;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.*;
@@ -46,7 +46,7 @@ public final class StationScreen extends Screen {
     private UUID curve(){return span==null&&!curves.isEmpty()?curves.get(selected):null;}
     private void reset(){initial=span!=null?span.model():PlatformClientState.deckModels.getOrDefault(curve(),"");draft=initial;
         reversed=span!=null&&span.reverse();label=draft.isEmpty()?"内置模型":draft.substring(0,12);changed=true;}
-    static StationSpan preview(StationSpan s){return Minecraft.getInstance().screen instanceof StationScreen ui && ui.span!=null&&s.control().equals(ui.span.control())?s.appearance(ui.draft,ui.reversed):s;}
+    static StationSpan preview(StationSpan s){if(Minecraft.getInstance().screen instanceof StationGeometryScreen ui)return ui.preview(s);return Minecraft.getInstance().screen instanceof StationScreen ui && ui.span!=null&&s.control().equals(ui.span.control())?s.appearance(ui.draft,ui.reversed):s;}
     static String deckPreview(UUID curve,String model){return Minecraft.getInstance().screen instanceof StationScreen ui && curve.equals(ui.curve())?ui.draft:model;}
     @Override protected void init(){
         int top=40;
@@ -60,7 +60,7 @@ public final class StationScreen extends Screen {
             if(span==null&&curve()==null)return;
             PacketDistributor.sendToServer(new StationEdit(node,span==null?node:span.control(),curve(),initial,draft,reversed,span!=null&&span.reverse()));onClose();});
     }
-    private void button(int y,String name,Runnable action){addRenderableWidget(Button.builder(Component.literal(name),b->action.run()).bounds(12,y,110,20).build());}
+    private void button(int y,String name,Runnable action){addRenderableWidget(new InspectorButton(12,y,110,20,name,name.equals("应用")?InspectorButton.Style.PRIMARY:InspectorButton.Style.NORMAL,b->action.run()));}
     private void pick(){Thread.ofPlatform().daemon().name("station-model-picker").start(()->{
         String path;try(var stack=MemoryStack.stackPush()){path=TinyFileDialogs.tinyfd_openFileDialog("Station model",null,stack.pointers(stack.UTF8("*.bbmodel")),"Blockbench",false);}
         if(path!=null)Minecraft.getInstance().execute(()->{if(Minecraft.getInstance().screen==this)importModel(Path.of(path));});});}
@@ -105,7 +105,7 @@ public final class StationScreen extends Screen {
         var hit=StationTarget.surface(mc.level,mc.player,mc.hitResult instanceof BlockHitResult b?b:null);if(hit==null||hit.getType()!=HitResult.Type.BLOCK)return;
         var tag=StationTool.selection(stack);boolean fine=Screen.hasControlDown();
         var camera=e.getCamera().getPosition();var source=mc.renderBuffers().bufferSource();var output=source.getBuffer(RenderType.lines());var pose=new PoseStack();
-        boolean sub=fine&&Screen.hasShiftDown();var cursor=StationTool.pick(mc.level,hit,sub);
+        boolean sub=fine&&Screen.hasShiftDown();var cursor=StationTool.pick(tool,mc.level,hit,sub);
         Vec3 axis=StationTool.axis(mc.player.getLookAngle(),fine);
         if(!tag.isEmpty()&&!tool.kind.curved()){
             var first=StationSpan.vec(tag,"P");cursor=StationTool.endpoint(tool,first,hit,mc.level,fine,sub);

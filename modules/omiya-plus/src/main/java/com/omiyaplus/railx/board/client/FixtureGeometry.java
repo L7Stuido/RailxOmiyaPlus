@@ -75,7 +75,7 @@ public final class FixtureGeometry extends SimpleUnbakedGeometry<FixtureGeometry
         }
         @Override public ChunkRenderTypeSet getRenderTypes(BlockState state,RandomSource rand,ModelData data){return ChunkRenderTypeSet.of(RenderType.cutout(),RenderType.translucent());}
         @Override public List<BakedQuad> getQuads(BlockState state,Direction side,RandomSource rand,ModelData data,RenderType type){
-            if(side!=null)return List.of();var pose=data.get(FixtureState.PROPERTY);if(pose==null || pose.editing())return List.of();
+            if(side!=null)return List.of();var pose=data.get(FixtureState.PROPERTY);if(pose==null || pose.editing()||pose.placement().resized()||!pose.placement().gateModel().isEmpty())return List.of();
             Layers layers;
             synchronized(cache){layers=cache.computeIfAbsent(pose,this::build);if(cache.size()>256)cache.remove(cache.keySet().iterator().next());}
             return type==RenderType.translucent()?layers.glass:layers.body;
@@ -84,7 +84,7 @@ public final class FixtureGeometry extends SimpleUnbakedGeometry<FixtureGeometry
             var matrix=Fixture.transform(key,p.heading(),p.width(),p.mount(),p.placement());
             var body=new ArrayList<BakedQuad>();var glass=new ArrayList<BakedQuad>();
             for(var f:Fixture.mesh(key).faces()){
-                if(!Fixture.visible(f.group(),key,p.mount())||Fixture.live(f.slot())||p.placement().panels().containsKey(f.slot()))continue;
+                if(Fixture.movingGatePart(f.group())||!Fixture.visible(f.group(),key,p.mount())||Fixture.live(f.slot())||p.placement().panels().containsKey(f.slot()))continue;
                 (f.glass()?glass:body).add(quad(f,Fixture.part(matrix,f.group(),p.open()),textures.get(f.slot())));
             }
             return new Layers(body,glass);

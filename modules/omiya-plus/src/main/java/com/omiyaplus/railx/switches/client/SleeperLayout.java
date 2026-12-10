@@ -41,28 +41,34 @@ final class SleeperLayout {
             group.sort(Comparator.comparing(District::id));Vec3 reference=canonical(group.getFirst().forward());
             // Align against one common axis. Canonicalising each branch by X sign
             // separately makes near-north/south diagonals cancel their Z component.
-            Vec3 forward=group.stream().map(d->d.forward().dot(reference)<0?d.forward().scale(-1):d.forward()).reduce(Vec3.ZERO,Vec3::add).normalize();
+            Vec3 sharedAxis=group.stream().map(d->d.forward().dot(reference)<0?d.forward().scale(-1):d.forward()).reduce(Vec3.ZERO,Vec3::add).normalize();
             var routes=group.stream().flatMap(d->d.routes().stream()).distinct().toList();if(routes.isEmpty())continue;
             Vec3 origin=routes.getFirst().route.at(routes.getFirst().from).center();
             double min=Double.POSITIVE_INFINITY,max=-min;
             List<Segment> segments=new ArrayList<>();
             for(var r:routes)for(double s=r.from;s<r.to;s+=.25){var fa=r.route.at(s);var fb=r.route.at(Math.min(r.to,s+.25));var a=fa.center();var b=fb.center();
-                min=Math.min(min,Math.min(a.subtract(origin).dot(forward),b.subtract(origin).dot(forward)));
-                max=Math.max(max,Math.max(a.subtract(origin).dot(forward),b.subtract(origin).dot(forward)));segments.add(new Segment(fa,fb,r.route));}
-            // World-anchored phase stays stable as neighbouring graph entries arrive.
-            double phase=Math.floor(origin.dot(forward)/SPACING)*SPACING-origin.dot(forward);
+                min=Math.min(min,Math.min(a.subtract(origin).dot(sharedAxis),b.subtract(origin).dot(sharedAxis)));
+                max=Math.max(max,Math.max(a.subtract(origin).dot(sharedAxis),b.subtract(origin).dot(sharedAxis)));segments.add(new Segment(fa,fb,r.route));}
+            // Both legs of a curved turnout turn away from its toe tangent. Space the
+            // bearers along their common centreline and intersect the actual rails at each row.
+            RailRoute spine = group.size()==1 && routes.size()==2 ? centreline(routes.get(0),routes.get(1)) : null;
+            if (spine!=null) { min=0; max=spine.length; }
+            Vec3 initial=spine==null?sharedAxis:spine.at(0).forward();
+            double phase=Math.floor(origin.dot(initial)/SPACING)*SPACING-origin.dot(initial);
             for(double station=Math.ceil((min-phase)/SPACING)*SPACING+phase;station<=max+1e-6;station+=SPACING){
-                Vec3 base=origin.add(forward.scale(station));
-                Vec3 up=routes.getFirst().route.at(routes.getFirst().from).up();
+                var frame=spine==null?null:spine.at(station);
+                Vec3 forward=frame==null?sharedAxis:frame.forward();
+                Vec3 base=frame==null?origin.add(forward.scale(station)):frame.center();
+                Vec3 up=frame==null?routes.getFirst().route.at(routes.getFirst().from).up():frame.up();
                 Vec3 across=up.cross(forward).normalize();
                 List<Footprint> footprints=new ArrayList<>();
                 for(var segment:segments){var fa=segment.a;var fb=segment.b;
-                    double a=fa.center().subtract(origin).dot(forward),b=fb.center().subtract(origin).dot(forward);
-                    if(Math.abs(a-b)<1e-9||station<Math.min(a,b)-1e-6||station>Math.max(a,b)+1e-6)continue;
-                    double t=Math.clamp((station-a)/(b-a),0,1);Vec3 p=fa.center().lerp(fb.center(),t);
+                    double a=fa.center().subtract(base).dot(forward),b=fb.center().subtract(base).dot(forward);
+                    if(Math.abs(a-b)<1e-9||Math.min(a,b)>1e-6||Math.max(a,b)<-1e-6)continue;
+                    double t=Math.clamp(-a/(b-a),0,1);Vec3 p=fa.center().lerp(fb.center(),t);
                     Vec3 dir=fa.forward().lerp(fb.forward(),t).normalize();if(dir.dot(forward)<0)dir=dir.scale(-1);
                     Vec3 aligned=dir;
-                    if(footprints.stream().anyMatch(f->f.center.distanceToSqr(p)<.0004&&f.forward.dot(aligned)>.999
+                    if(footprints.stream().anyMatch(f->(spine==null || f.route==segment.route) && f.center.distanceToSqr(p)<.0004&&f.forward.dot(aligned)>.999
                         &&Math.abs(f.route.gaugeHalf-segment.route.gaugeHalf)<.001))continue;
                     double lateral=p.subtract(base).dot(across);
                     double radius=(segment.route.gaugeHalf+OVERHANG)/Math.max(.4,Math.abs(dir.dot(forward)));
@@ -86,9 +92,9 @@ final class SleeperLayout {
                         for(int side:new int[]{-1,1}){
                             Vec3 ra=fa.center().add(fa.right().scale(side*segment.route.gaugeHalf));
                             Vec3 rb=fb.center().add(fb.right().scale(side*segment.route.gaugeHalf));
-                            double a=ra.subtract(origin).dot(forward),b=rb.subtract(origin).dot(forward);
-                            if(Math.abs(a-b)<1e-9||station<Math.min(a,b)-1e-6||station>Math.max(a,b)+1e-6)continue;
-                            double t=Math.clamp((station-a)/(b-a),0,1);Vec3 p=ra.lerp(rb,t);
+                            double a=ra.subtract(base).dot(forward),b=rb.subtract(base).dot(forward);
+                            if(Math.abs(a-b)<1e-9||Math.min(a,b)>1e-6||Math.max(a,b)<-1e-6)continue;
+                            double t=Math.clamp(-a/(b-a),0,1);Vec3 p=ra.lerp(rb,t);
                             Vec3 dir=fa.forward().lerp(fb.forward(),t).normalize();if(dir.dot(forward)<0)dir=dir.scale(-1);
                             if(seats.stream().noneMatch(s->s.center.distanceToSqr(p)<.0016))seats.add(new Seat(p,dir,fa.up().lerp(fb.up(),t).normalize()));
                         }}
@@ -103,6 +109,20 @@ final class SleeperLayout {
             }
         }
         return new Plan(ties);
+    }
+    private static RailRoute centreline(Route a, Route b) {
+        double overlap=Math.min(a.to-a.from,b.to-b.from);
+        if (overlap<.01) return null;
+        int steps=(int)Math.ceil(overlap/.25);
+        Vec3[] points=new Vec3[steps+1], rights=new Vec3[steps+1];
+        for(int i=0;i<=steps;i++){
+            double d=overlap*i/steps;
+            var first=a.route.at(a.from+d);
+            var second=b.route.at(b.from+d);
+            points[i]=first.center().lerp(second.center(),.5);
+            rights[i]=first.right().add(second.right()).normalize();
+        }
+        return new RailRoute(points,rights);
     }
     private static Vec3 canonical(Vec3 v){return v.x<-.0001||Math.abs(v.x)<.0001&&v.z<0?v.scale(-1):v;}
     private static boolean overlap(District a,District b){

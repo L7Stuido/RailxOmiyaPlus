@@ -48,7 +48,9 @@ public final class DoorTransfer {
         if(packet.action()==0){
             boolean referenced=DoorData.get(player.serverLevel()).groups.values().stream().anyMatch(g->
                 List.of(g.config.endModel(),g.config.middleModel(),g.config.openSound(),g.config.closeSound()).contains(packet.hash()));
-            if(!referenced && (packet.sound()||!com.omiyaplus.railx.station.StationModels.referenced(player.serverLevel(),packet.hash())))return;
+            if(!packet.sound())referenced |= com.omiyaplus.railx.board.FixtureCollisions.gateModelReferenced(player.serverLevel(),packet.hash())
+                || com.omiyaplus.railx.station.StationModels.referenced(player.serverLevel(),packet.hash());
+            if(!referenced)return;
             String key=player.getUUID()+packet.hash();if(!REQUESTING.add(key))return;
             if(REQUESTING.size()>64){REQUESTING.remove(key);return;}
             var root=DoorServer.assets(player.serverLevel());
@@ -63,7 +65,9 @@ public final class DoorTransfer {
             });}catch(java.util.concurrent.RejectedExecutionException e){REQUESTING.remove(key);}
             return;
         }
-        if(packet.action()!=1||!(DoorServer.mayEdit(player,packet.node())||!packet.sound()&&com.omiyaplus.railx.station.StationModels.mayEdit(player,packet.node())))return;
+        var board=!packet.sound() && packet.action()==1 ? com.omiyaplus.railx.board.BoardNetwork.editable(player,packet.node()) : null;
+        boolean gate=board!=null && com.omiyaplus.railx.board.Fixture.gate(board.fixture());
+        if(packet.action()!=1||!(gate||DoorServer.mayEdit(player,packet.node())||!packet.sound()&&com.omiyaplus.railx.station.StationModels.mayEdit(player,packet.node())))return;
         long now=System.nanoTime();var rate=LIMIT.computeIfAbsent(player.getUUID(),k->new long[]{now,0});
         if(now-rate[0]>60_000_000_000L){rate[0]=now;rate[1]=0;}
         if((rate[1]+=packet.data().length)>12L*1024*1024)return;

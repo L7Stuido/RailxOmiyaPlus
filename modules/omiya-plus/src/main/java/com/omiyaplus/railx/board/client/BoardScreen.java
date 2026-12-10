@@ -70,7 +70,7 @@ public final class BoardScreen extends FixtureScreen {
             button(x,y,28,"−角",NORMAL,()->heading=Math.floorMod(heading-1,256));
             label(x+32,y+5,String.format(Locale.ROOT,"%.2f°",heading*360d/256));
             button(x+w-28,y,28,"+角",NORMAL,()->heading=(heading+1)%256);y+=20;
-            button(x,y,w/2-1,"宽 "+boardWidth+" 格",NORMAL,()->boardWidth=boardWidth%5+1);
+            button(x,y,w/2-1,"牌面尺寸",NORMAL,this::showDimensions);
             button(x+w/2+1,y,w/2-1,new String[]{"吊挂","壁挂","立柱"}[mount.ordinal()],NORMAL,()->mount=BoardDesign.Mount.values()[(mount.ordinal()+1)%3]);y+=20;
             if(!guide()){
                 var st=selected();

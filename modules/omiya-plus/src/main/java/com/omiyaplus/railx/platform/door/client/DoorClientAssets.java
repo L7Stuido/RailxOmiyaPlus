@@ -35,12 +35,17 @@ public final class DoorClientAssets {
         try{DoorAssets.IO.execute(()->{
             boolean ready=false;try{DoorAssets.load(root(),hash,sound);ready=true;}catch(Exception ignored){}
             boolean found=ready;Minecraft.getInstance().execute(()->{
-                if(found){requested.remove(hash);if(sound)sounds.add(hash);reindex();}
+                if(found){requested.remove(hash);if(sound)sounds.add(hash);reindex(hash);}
                 else if(Minecraft.getInstance().getConnection()!=null)PacketDistributor.sendToServer(new DoorPackets.Asset(BlockPos.ZERO,0,hash,sound,0,0,new byte[0]));
             });
         });}catch(java.util.concurrent.RejectedExecutionException e){requested.remove(hash);}
     }
-    private static void reindex(){DoorClientState.index.clear();for(var g:DoorClientState.GROUPS.values())g.doors.forEach(DoorClientState.index::put);}
+    private static void reindex(String hash){
+        DoorClientState.index.clear();
+        for(var g:DoorClientState.GROUPS.values())g.doors.forEach(DoorClientState.index::put);
+        var level=Minecraft.getInstance().level;
+        if(level!=null)com.omiyaplus.railx.board.FixtureCollisions.modelAvailable(level,hash);
+    }
     public static void importFile(BlockPos node,Path path,boolean sound,Consumer<String> callback){
         importFile(node,path,sound,callback,false);
     }
@@ -70,7 +75,7 @@ public final class DoorClientAssets {
             byte[] bytes=a.accept(p);if(bytes==null)return;incoming.remove(p.hash());
             DoorAssets.IO.execute(()->{
                 try{DoorAssets.store(root(),p.hash(),bytes,p.sound());if(p.sound())DoorAudio.validate(bytes);
-                    Minecraft.getInstance().execute(()->{requested.remove(p.hash());if(p.sound())sounds.add(p.hash());reindex();});
+                    Minecraft.getInstance().execute(()->{requested.remove(p.hash());if(p.sound())sounds.add(p.hash());reindex(p.hash());});
                 }catch(Exception e){Minecraft.getInstance().execute(()->{requested.remove(p.hash());message("下载资源校验失败："+e.getMessage());});}
             });
         }catch(Exception e){incoming.remove(p.hash());requested.remove(p.hash());}

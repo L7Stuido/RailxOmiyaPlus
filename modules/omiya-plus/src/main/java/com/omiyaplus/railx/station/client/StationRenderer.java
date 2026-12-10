@@ -112,6 +112,19 @@ public final class StationRenderer {
             .noneMatch(link->link.control().compareTo(s.control())<0);
     }
     public static String deckModel(UUID id){return StationScreen.deckPreview(id,PlatformClientState.deckModels.getOrDefault(id,""));}
+    public static boolean drawGate(String id,Matrix4f matrix,float phase,PoseStack pose,MultiBufferSource buffers,int light){
+        var d=definition(id);if(d==null)return false;
+        var images=textures(id,d.model);var bones=d.model.pose(phase);
+        pose.pushPose();pose.mulPose(matrix);
+        for(var entry:d.faces.entrySet()){
+            var k=entry.getKey();var out=buffers.getBuffer(k.translucent()?RenderType.entityTranslucent(images.get(k.texture())):RenderType.entityCutoutNoCull(images.get(k.texture())));
+            pose.pushPose();pose.mulPose(bones[k.bone()]);
+            for(var v:entry.getValue())out.addVertex(pose.last().pose(),v[0],v[1],v[2]).setColor(-1).setUv(v[3],v[4])
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(k.glow()?LightTexture.FULL_BRIGHT:light).setNormal(pose.last(),v[5],v[6],v[7]);
+            pose.popPose();
+        }
+        pose.popPose();return true;
+    }
     static void miniature(net.minecraft.client.gui.GuiGraphics gui,String id,int x,int y,float extent,float yaw){
         var d=definition(id);if(d==null)return;
         var images=textures(id,d.model);var box=d.model.closedBounds;

@@ -16,6 +16,7 @@ public final class FixtureCollisions {
         var level=b.getLevel();if(level==null||b.isRemoved())return;
         var index=levels.computeIfAbsent(level,k->new FixtureCollisions());var pos=b.getBlockPos();
         remove(b);
+        if(!b.placement().gateModel().isEmpty())index.gateModels.put(pos,b.placement().gateModel());
         var occupied=new HashSet<Long>();
         for(var part:Fixture.boxes(b.fixture(),b.design(),b.placement(),b.isOpen())){
             var bounds=part.move(pos);var entry=new Entry(pos,bounds,Shapes.create(bounds));
@@ -26,7 +27,7 @@ public final class FixtureCollisions {
         }
         var matrix=Fixture.transform(b.fixture(),b.design(),b.placement());
         AABB bounds=null;
-        for(var box:Fixture.selection(b.fixture(),b.design())){
+        for(var box:Fixture.selection(b.fixture(),b.design(),b.placement(),b.isOpen())){
             if(!Fixture.visible(box.group(),b.fixture(),b.design().mount()))continue;
             var part=Fixture.bounds(box,Fixture.part(matrix,box.group(),b.isOpen())).move(pos);
             bounds=bounds==null?part:bounds.minmax(part);
@@ -42,6 +43,7 @@ public final class FixtureCollisions {
     public static void remove(BoardEntity b){
         if(b.getLevel()==null)return;
         var index=levels.get(b.getLevel());if(index==null)return;
+        index.gateModels.remove(b.getBlockPos());
         var occupied=index.owners.remove(b.getBlockPos());if(occupied==null)return;
         for(long key:occupied){
             var list=index.sections.get(key);
@@ -60,6 +62,17 @@ public final class FixtureCollisions {
                 }
         return found;
     }
+    public static boolean gateModelReferenced(Level level,String hash){
+        var index=levels.get(level);
+        return index!=null && index.gateModels.containsValue(hash);
+    }
+    public static void modelAvailable(Level level,String hash){
+        var index=levels.get(level);
+        if(index==null)return;
+        var owners=index.gateModels.entrySet().stream().filter(e->hash.equals(e.getValue())).map(Map.Entry::getKey).toList();
+        for(var owner:owners)if(level.getBlockEntity(owner) instanceof BoardEntity b)b.refreshShape();
+    }
+    private final Map<BlockPos,String> gateModels=new HashMap<>();
     private static int section(double v){return net.minecraft.util.Mth.floor(v)>>4;}
     public static void collect(Level level,AABB query,List<VoxelShape> result){
         var index=levels.get(level);if(index==null||index.sections.isEmpty())return;

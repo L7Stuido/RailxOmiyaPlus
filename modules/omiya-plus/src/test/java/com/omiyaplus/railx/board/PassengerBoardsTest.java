@@ -45,4 +45,20 @@ class PassengerBoardsTest {
             assertNotEquals(d.front().getFirst().symbol(),d.back().getFirst().symbol());
         }
     }
+    @Test void legacyFixturesAndPanelDimensionsRoundTrip(){
+        var old=Fixture.Placement.parse("{\"x\":3,\"y\":0,\"z\":0,\"pitch\":0,\"yaw\":0,\"roll\":0,\"panels\":{}}");
+        assertEquals(Fixture.Placement.ZERO.at(3,0,0),old);
+        var size=new Fixture.Placement(0,0,0,0,0,0,Map.of(),512,32,"");
+        assertEquals(size,Fixture.Placement.parse(BoardDesign.JSON.toJson(size)));
+        assertThrows(IllegalArgumentException.class,()->new Fixture.Placement(0,0,0,0,0,0,Map.of(),513,0,""));
+        for(String key:List.of("station","queue","boarding")){
+            var bounds=Fixture.panelBounds(key);
+            var scale=Fixture.transform(key,BoardDesign.initial(0),size).getScale(new org.joml.Vector3f());
+            assertEquals(32,bounds.getXsize()*scale.x,.0001);
+            if(Fixture.floorSign(key)){
+                assertEquals(2,bounds.getZsize()*scale.z,.0001);
+                assertEquals(1,scale.y,.0001);
+            }else assertEquals(2,bounds.getYsize()*scale.y,.0001);
+        }
+    }
 }

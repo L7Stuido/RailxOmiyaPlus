@@ -27,25 +27,46 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
     @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent e){
         e.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->BoardFaces.reset());
     }
-    @Override public AABB getRenderBoundingBox(BoardEntity b){return new AABB(b.getBlockPos()).inflate(6);}
+    @Override public AABB getRenderBoundingBox(BoardEntity b){return new AABB(b.getBlockPos()).inflate(b.placement().resized() || !b.placement().gateModel().isEmpty() || Minecraft.getInstance().screen instanceof FixtureScreen?48:6);}
+    @Override public boolean shouldRenderOffScreen(BoardEntity b){return b.placement().resized();}
     @Override public void render(BoardEntity b,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         Fixture.Placement preview=Minecraft.getInstance().screen instanceof FixtureScreen editor ? editor.preview(b) : null;
         var design=preview!=null && Minecraft.getInstance().screen instanceof FixtureScreen ui?ui.design():b.design();
         if(!b.fixture().isEmpty()){
-            if(preview!=null){FixtureArtwork.draw(b,design,preview,pose,buffers,light,true);return;}
-            if(b.placement().panels().isEmpty()&&!Fixture.display(b.fixture()))return;
+            var placed=preview==null?b.placement():preview;
+            if(preview!=null || placed.resized() || !placed.gateModel().isEmpty()){
+                var editor=preview!=null?(FixtureScreen)Minecraft.getInstance().screen:null;
+                int count=editor==null||!Fixture.gate(b.fixture())?1:editor.previewCount();
+                var step=count==1?new org.joml.Vector3f():Fixture.transform(b.fixture(),design,placed)
+                    .transformDirection(new org.joml.Vector3f(1,0,0)).normalize().mul(editor.previewSpacing());
+                pose.pushPose();
+                for(int i=0;i<count;i++){
+                    if(placed.gateModel().isEmpty() || !com.omiyaplus.railx.station.client.StationRenderer.drawGate(
+                        placed.gateModel(),Fixture.transform(b.fixture(),design,placed),b.gatePhase(partial),pose,buffers,light))
+                        FixtureArtwork.draw(b,design,placed,pose,buffers,light,true);
+                    pose.translate(step.x,step.y,step.z);
+                }
+                pose.popPose();return;
+            }
+            if(b.placement().panels().isEmpty()&&!Fixture.display(b.fixture())&&!Fixture.gate(b.fixture()))return;
             FixtureArtwork.draw(b,b.design(),b.placement(),pose,buffers,light,false);
             return;
         }
         pose.pushPose();guidePose(pose,design,preview==null?b.placement():preview);
         double distance=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(b.getBlockPos().getCenter());
         boolean english=distance<32*32&&b.design().bilingual()&&b.getLevel().getGameTime()/100%2==1;
-        model(pose,buffers,design,b.kind(),b.feed(),light,english,b.getBlockPos());pose.popPose();
+        var dimensions=preview==null?b.placement():preview;
+        float sx=dimensions.width16()==0?1:dimensions.width16()/(16f*design.width());
+        float sy=dimensions.height16()==0?1:dimensions.height16()/(16f*.58f);
+        model(pose,buffers,design,b.kind(),b.feed(),light,english,b.getBlockPos(),sx,sy);pose.popPose();
     }
     static void guidePose(PoseStack pose,BoardDesign d,Fixture.Placement p){
         pose.mulPose(Fixture.transform("",d,p));
     }
     static void model(PoseStack pose,MultiBufferSource buffers,BoardDesign d,BoardDesign.Kind kind,BoardFeed feed,int light,boolean english,BlockPos pos){
+        model(pose,buffers,d,kind,feed,light,english,pos,1,1);
+    }
+    private static void model(PoseStack pose,MultiBufferSource buffers,BoardDesign d,BoardDesign.Kind kind,BoardFeed feed,int light,boolean english,BlockPos pos,float sx,float sy){
         float x=d.width()/2f,y=kind==BoardDesign.Kind.CONCOURSE?.53f:.29f;
         var solid=buffers.getBuffer(RenderType.entityCutout(WHITE));
         box(pose,solid,-x,-y,-.075f,x,y,.075f,0xff384047,light);
@@ -58,6 +79,12 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
             pose.pushPose();if(side==1)pose.mulPose(Axis.YP.rotationDegrees(180));
             var tex=BoardFaces.face(d,kind,feed,side==1,english,pos);
             var face=buffers.getBuffer(RenderType.entityCutout(tex));
+            if(sx!=sy){
+                var bg=buffers.getBuffer(RenderType.entityCutout(WHITE));
+                quad(pose,bg,x-.028f,y-.025f,.076f,0xffecebde,light);
+                pose.scale(Math.min(1,sy/sx),Math.min(1,sx/sy),1);
+                face=buffers.getBuffer(RenderType.entityCutout(tex));
+            }
             quad(pose,face,x-.028f,y-.025f,.077f,0xffffffff,kind==BoardDesign.Kind.GUIDE?light:LightTexture.FULL_BRIGHT);
             pose.popPose();
         }

@@ -20,7 +20,7 @@ import java.util.List;
 final class FixtureArtwork {
     private record Key(String model,String slot,Fixture.Art art){}
     private static final Map<Key,ResourceLocation> cache=new LinkedHashMap<>(32,.75f,true);
-    static void clear(){var textures=Minecraft.getInstance().getTextureManager();cache.values().forEach(textures::release);cache.clear();}
+    static void clear(){var textures=Minecraft.getInstance().getTextureManager();cache.values().forEach(textures::release);cache.clear();fittedFaces.clear();}
     static ResourceLocation texture(String key,String slot){return ResourceLocation.fromNamespaceAndPath("railxomiyaplus","textures/fixture/"+key+"/"+slot+".png");}
     private static BufferedImage read(String key,String slot)throws IOException{
         try(var in=Minecraft.getInstance().getResourceManager().open(texture(key,slot))){return ImageIO.read(in);}
@@ -59,26 +59,7 @@ final class FixtureArtwork {
                     var bg=read(k.model,k.slot+"_blank");
                     tint(image,bg,k.model,k.slot,k.art.lineColor());g.drawImage(image,0,0,null);
                     var fields=Fixture.mesh(k.model).slots().get(k.slot);
-                    for(var entry:k.art.fields().entrySet()){
-                        var f=fields.get(entry.getKey());
-                        int x=(int)(w*f.x()),y=(int)(h*f.y()),width=Math.max(1,(int)Math.ceil(w*f.w())),height=Math.max(1,(int)Math.ceil(h*f.h()));
-                        var layer=(Graphics2D)g.create();
-                        try{
-                            var transform=java.awt.geom.AffineTransform.getRotateInstance(Math.toRadians(f.rotate()),w*.5,h*.5);
-                            layer.clip(transform.createTransformedShape(new Rectangle(x,y,width,height)));
-                            layer.setComposite(AlphaComposite.Src);
-                            layer.drawImage(bg,0,0,null);
-                            layer.setComposite(AlphaComposite.SrcOver);
-                            layer.transform(transform);
-                            String text=entry.getValue();
-                            Font font=SignFonts.select(text,k.art.fonts().getOrDefault(entry.getKey(),Fixture.Lettering.AUTO),Font.PLAIN,Math.max(1,(int)(height*(f.rotate()!=0?.65:.88))),k.art.light().contains(entry.getKey()));
-                            font=SignFonts.override(k.art.typefaces().get(entry.getKey()),font);
-                            int measured=layer.getFontMetrics(font).stringWidth(text);
-                            if(measured>width)font=font.deriveFont(Math.max(1f,(float)width*font.getSize()/measured));
-                            layer.setFont(font);var metrics=layer.getFontMetrics();int spare=width-metrics.stringWidth(text);
-                            layer.setColor(Color.decode(f.color()));if(!text.isEmpty())SignFonts.draw(layer,text,x+(f.align().equals("right")?spare:f.align().equals("center")?spare/2:0),y+(height-metrics.getHeight())/2+metrics.getAscent());
-                        }finally{layer.dispose();}
-                    }
+                    paintFields(g,bg,fields,k.art,Fixture.stationSign(k.model));
                 }else{
                     var icon=BoardFaces.icon(k.art.image(),pos);if(icon==null)return texture(k.model,k.slot);
                     double scale=Math.min(w/(double)icon.getWidth(),h/(double)icon.getHeight());int iw=(int)Math.round(icon.getWidth()*scale),ih=(int)Math.round(icon.getHeight()*scale);
@@ -91,6 +72,93 @@ final class FixtureArtwork {
             cache.put(k,id);if(cache.size()>256){var it=cache.values().iterator();tm.release(it.next());it.remove();}return id;
         }catch(IOException e){return texture(k.model,k.slot);}
     }
+    private static void paintFields(Graphics2D g,BufferedImage background,List<Fixture.Field> fields,Fixture.Art art,boolean station) {
+        int w=background.getWidth(),h=background.getHeight();
+        var text=new TreeMap<>(art.fields());
+        var boxes=new Rectangle[fields.size()];
+        for(int i=0;i<fields.size();i++){
+            var f=fields.get(i);
+            boxes[i]=new Rectangle((int)(w*f.x()),(int)(h*f.y()),Math.max(1,(int)Math.ceil(w*f.w())),Math.max(1,(int)Math.ceil(h*f.h())));
+        }
+        boolean bottomRow=station && fields.size()==9 && text.keySet().stream().anyMatch(i->i>=6);
+        if(bottomRow)for(int i=6;i<=8;i++)text.putIfAbsent(i,fields.get(i).text());
+        // Erase all old glyphs before drawing any new ones. Adjacent template fields overlap.
+        for(int i:text.keySet()){
+            var layer=(Graphics2D)g.create();
+            try{
+                var transform=java.awt.geom.AffineTransform.getRotateInstance(Math.toRadians(fields.get(i).rotate()),w*.5,h*.5);
+                layer.clip(transform.createTransformedShape(boxes[i]));
+                layer.setComposite(AlphaComposite.Src);
+                layer.drawImage(background,0,0,null);
+            }finally{layer.dispose();}
+        }
+        if(bottomRow){
+            int mid=boxes[7].x+boxes[7].width/2;
+            var centerFont=font(art,7,text.get(7),boxes[7].height,fields.get(7));
+            var ink=text.get(7).isBlank()?0:SignFonts.layout(g,text.get(7),centerFont).getBounds().getWidth();
+            int half=(int)Math.ceil(Math.min(boxes[7].width/2d,ink/2+3));
+            int rightEdge=boxes[8].x+boxes[8].width;
+            boxes[6].width=mid-half-2-boxes[6].x;
+            boxes[7].x=mid-half;boxes[7].width=2*half;
+            boxes[8].x=mid+half+2;boxes[8].width=rightEdge-boxes[8].x;
+        }
+        for(var entry:text.entrySet()){
+            String value=entry.getValue();
+            if(value.isBlank())continue;
+            int i=entry.getKey();
+            var f=fields.get(i); var box=boxes[i];
+            var layer=(Graphics2D)g.create();
+            try{
+                layer.rotate(Math.toRadians(f.rotate()),w*.5,h*.5);
+                var layout=SignFonts.layout(layer,value,font(art,i,value,box.height,f));
+                var ink=layout.getBounds();
+                if(ink.isEmpty())continue;
+                double scale=Math.min(1,Math.min((box.width-2d)/ink.getWidth(),(box.height-2d)/ink.getHeight()));
+                double free=box.width-2-ink.getWidth()*scale;
+                double x=box.x+1+switch(f.align()){case "right"->free;case "center"->free/2;default->0;};
+                layer.translate(x,box.getCenterY()-ink.getHeight()*scale/2);
+                layer.scale(scale,scale);
+                layer.setColor(Color.decode(f.color()));
+                layout.draw(layer,(float)-ink.getX(),(float)-ink.getY());
+            }finally{layer.dispose();}
+        }
+    }
+    private static Font font(Fixture.Art art,int i,String text,int height,Fixture.Field field){
+        var font=SignFonts.select(text,art.fonts().getOrDefault(i,Fixture.Lettering.AUTO),Font.PLAIN,
+            Math.max(1,(int)(height*(field.rotate()!=0?.65:.88))),art.light().contains(i));
+        return SignFonts.override(art.typefaces().get(i),font);
+    }
+    private record FaceSize(Fixture.Face face,float x,float y,float z){}
+    private record Corner(org.joml.Vector3f position,float u,float v){}
+    private static final Map<FaceSize,List<Corner>> fittedFaces=new LinkedHashMap<>(64,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<FaceSize,List<Corner>> entry){return size()>1024;}
+    };
+    // Preserve the source glyph basis even on a diagonal stop marker. Fill the surrounding
+    // frame with its own border pixels, so neither the lettering nor the LED pitch is sheared.
+    private static List<Corner> fitFace(FaceSize size){
+        var f=size.face();
+        var center=FixtureGeometry.vertex(f,0).lerp(FixtureGeometry.vertex(f,2),.5f);
+        var u=FixtureGeometry.vertex(f,1).sub(FixtureGeometry.vertex(f,0));
+        var v=FixtureGeometry.vertex(f,3).sub(FixtureGeometry.vertex(f,0));
+        var outer=new Corner[4];var inner=new Corner[4];
+        float limit=0;
+        for(int i=0;i<4;i++){
+            var pos=FixtureGeometry.vertex(f,i);
+            outer[i]=new Corner(pos,FixtureGeometry.u(f,i),FixtureGeometry.v(f,i));
+            var delta=new org.joml.Vector3f(pos).sub(center).div(size.x(),size.y(),size.z());
+            inner[i]=new Corner(delta,outer[i].u(),outer[i].v());
+            limit=Math.max(limit,2*Math.max(Math.abs(delta.dot(u))/u.lengthSquared(),Math.abs(delta.dot(v))/v.lengthSquared()));
+        }
+        var result=new ArrayList<Corner>(20);
+        for(var corner:inner){corner.position().div(limit).add(center);result.add(corner);}
+        for(int i=0;i<4;i++){
+            int j=(i+1)%4;
+            if(inner[i].position().distanceSquared(outer[i].position())<1e-12 &&
+                inner[j].position().distanceSquared(outer[j].position())<1e-12)continue;
+            result.add(outer[i]);result.add(outer[j]);result.add(inner[j]);result.add(inner[i]);
+        }
+        return result;
+    }
     static void draw(BoardEntity board,BoardDesign design,Fixture.Placement placement,PoseStack pose,MultiBufferSource buffers,int light,boolean full){
         String key=board.fixture();var mesh=Fixture.mesh(key);var matrix=Fixture.transform(key,design,placement);
         boolean en=design.bilingual()&&board.getLevel()!=null&&board.getLevel().getGameTime()/100%2==1;
@@ -98,7 +166,7 @@ final class FixtureArtwork {
         for(var f:mesh.faces()){
             if(!Fixture.visible(f.group(),key,design.mount()))continue;
             String slot=f.slot();boolean live=Fixture.live(slot);var edit=placement.panels().get(slot);
-            if(!full&&!live&&edit==null)continue;
+            if(!full&&!live&&edit==null&&!Fixture.movingGatePart(f.group()))continue;
             ResourceLocation tex;
             if(live){
                 int panel=slot.startsWith("lcd-")?'c'-slot.charAt(4):-1;
@@ -106,9 +174,18 @@ final class FixtureArtwork {
                 tex=sample?texture(key,slot):BoardFaces.face(design,board.kind(),feed,false,en,board.getBlockPos(),panel);
             }else tex=edit!=null?edited(new Key(key,slot,edit),board.getBlockPos()):texture(key,slot);
             var type=f.glass()?RenderType.entityTranslucent(tex):RenderType.entityCutoutNoCull(tex);
-            var out=buffers.getBuffer(type);var part=Fixture.part(matrix,f.group(),board.isOpen());
+            var out=buffers.getBuffer(type);var part=Fixture.part(matrix,f.group(),board.gatePhase(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)));
             var n=part.normal(new Matrix3f()).transform(FixtureGeometry.normal(f)).normalize();
-            for(int i=0;i<4;i++){
+            if(placement.resized() && (live||mesh.slots().containsKey(slot))){
+                var scale=matrix.getScale(new org.joml.Vector3f());
+                var size=new FaceSize(f,scale.x,scale.y,scale.z);
+                var patch=fittedFaces.computeIfAbsent(size,FixtureArtwork::fitFace);
+                for(var v:patch){
+                    var vertex=part.transformPosition(v.position(),new org.joml.Vector3f());
+                    out.addVertex(pose.last(),vertex.x,vertex.y,vertex.z).setColor(-1).setUv(v.u(),v.v())
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(live?LightTexture.FULL_BRIGHT:light).setNormal(pose.last(),n.x,n.y,n.z);
+                }
+            }else for(int i=0;i<4;i++){
                 var vertex=part.transformPosition(FixtureGeometry.vertex(f,i));
                 out.addVertex(pose.last(),vertex.x,vertex.y,vertex.z).setColor(-1).setUv(FixtureGeometry.u(f,i),FixtureGeometry.v(f,i))
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(live?LightTexture.FULL_BRIGHT:light).setNormal(pose.last(),n.x,n.y,n.z);

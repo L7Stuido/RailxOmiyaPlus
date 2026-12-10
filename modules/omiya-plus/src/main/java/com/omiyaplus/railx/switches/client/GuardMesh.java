@@ -56,6 +56,63 @@ final class GuardMesh {
         // full section, and closed diamond loops have no exposed end at all.
         return result;
     }
+    /** Lay the loaded rail-head side texture across the check rail's upper face. */
+    static List<List<BladeMesh.Vertex>> checkRailMaterial(List<List<BladeMesh.Vertex>> source) {
+        if (source.isEmpty()) return source;
+        var bounds=TurnoutScene.meshBounds(source);
+        var side=source.stream().filter(face -> Math.abs(normal(face).x)>.75)
+            .filter(face -> TurnoutScene.meshBounds(List.of(face)).getZsize()>1e-5)
+            .max(Comparator.comparingDouble(face -> TurnoutScene.meshBounds(List.of(face)).getCenter().y));
+        if (side.isEmpty()) return source;
+        var donor=side.get();
+        var box=TurnoutScene.meshBounds(List.of(donor));
+        if (box.getYsize()<1e-6) return source;
+        List<List<BladeMesh.Vertex>> result=new ArrayList<>(source.size());
+        for (var face : source) {
+            var top=TurnoutScene.meshBounds(List.of(face));
+            if (normal(face).y<.65 || top.maxY<box.maxY-.015 || top.getXsize()<1e-6) {
+                result.add(face);
+                continue;
+            }
+            var mapped=new ArrayList<BladeMesh.Vertex>(face.size());
+            for (var vertex : face) {
+                var p=vertex.position();
+                double y=box.minY+box.getYsize()*(p.x-top.minX)/top.getXsize();
+                double z=Math.clamp(p.z,box.minZ,box.maxZ);
+                mapped.add(sideVertex(donor,vertex,y,z));
+            }
+            result.add(mapped);
+        }
+        return result;
+    }
+    private static Vec3 normal(List<BladeMesh.Vertex> polygon) {
+        var a=polygon.getFirst().position();
+        var area=Vec3.ZERO;
+        for (int i=1;i+1<polygon.size();i++)
+            area=area.add(polygon.get(i).position().subtract(a).cross(polygon.get(i+1).position().subtract(a)));
+        return area.normalize();
+    }
+    private static BladeMesh.Vertex sideVertex(List<BladeMesh.Vertex> side,BladeMesh.Vertex target,double y,double z) {
+        var a=side.getFirst();
+        for (int i=1;i+1<side.size();i++) {
+            var b=side.get(i); var c=side.get(i+1);
+            var ab=b.position().subtract(a.position()); var ac=c.position().subtract(a.position());
+            double det=ab.y*ac.z-ab.z*ac.y;
+            if (Math.abs(det)<1e-12) continue;
+            double dy=y-a.position().y, dz=z-a.position().z;
+            double u=(dy*ac.z-dz*ac.y)/det, v=(ab.y*dz-ab.z*dy)/det;
+            int[] data=target.data().clone();
+            for (int k=4;k<=5;k++) {
+                float start=Float.intBitsToFloat(a.data()[k]);
+                double value=start+u*(Float.intBitsToFloat(b.data()[k])-start)+v*(Float.intBitsToFloat(c.data()[k])-start);
+                float min=start,max=start;
+                for(var corner:side){float uv=Float.intBitsToFloat(corner.data()[k]);min=Math.min(min,uv);max=Math.max(max,uv);}
+                data[k]=Float.floatToRawIntBits((float)Math.clamp(value,min,max));
+            }
+            return new BladeMesh.Vertex(target.position(),data,a.texture());
+        }
+        return target;
+    }
     static double endWidth(GuardNetwork.Line line,double station,double length){
         if(line.closed())return 1;
         double taper=Math.min(.9,length*.4),distance=Double.POSITIVE_INFINITY;

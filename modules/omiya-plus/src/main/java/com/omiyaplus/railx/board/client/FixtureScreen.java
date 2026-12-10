@@ -11,11 +11,23 @@ import java.util.*;
 import java.util.function.Consumer;
 import static com.omiyaplus.railx.board.client.InspectorButton.Style.*;
 
-public class FixtureScreen extends Screen {
+public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
+    public FixtureGizmo gizmo(){return gizmo;}
+    public int[] axes(){return axes;}
+    public boolean rotating(){return rotate;}
+    public net.minecraft.world.phys.Vec3 pivot(){
+        return net.minecraft.world.phys.Vec3.atLowerCornerOf(board.getBlockPos()).add(.5+axes[0]/16d,axes[1]/16d+(board.fixture().isEmpty()?.55:0),.5+axes[2]/16d);
+    }
+    public double yawRadians(){return (design().heading()+axes[4])*Math.PI/128+(board.fixture().isEmpty()?0:Math.PI);}
     final BoardEntity board;
+    private final String zoneName;
     final FixtureGizmo gizmo=new FixtureGizmo();
     final int[] axes;
     boolean rotate;
+    private boolean specifications;
+    private int width16,height16,arrayCount=1,pitch16=24;
+    private String gateModel;
+    private EditBox widthInput,heightInput,countInput,pitchInput;
     private final int revision;
     private final Map<String,Fixture.Art> panels;
     final List<String> slots;
@@ -54,11 +66,13 @@ public class FixtureScreen extends Screen {
     private record Caption(int x,int y,String text){}
     public FixtureScreen(BoardEntity board,String catalog){
         super(board.getBlockState().getBlock().getName());this.board=board;revision=board.revision();
-        var p=board.placement();panels=new HashMap<>(p.panels());axes=new int[]{p.x(),p.y(),p.z(),p.pitch(),p.yaw(),p.roll()};
+        var payload=Fixture.stationSign(board.fixture()) ? com.google.gson.JsonParser.parseString(catalog) : null;
+        zoneName=payload!=null && payload.isJsonPrimitive()?payload.getAsString():"";
+        var p=board.placement();width16=p.width16();height16=p.height16();gateModel=p.gateModel();panels=new HashMap<>(p.panels());axes=new int[]{p.x(),p.y(),p.z(),p.pitch(),p.yaw(),p.roll()};
         slots=board.fixture().isEmpty()?List.of():Fixture.mesh(board.fixture()).slots().keySet().stream().filter(s->!Fixture.live(s)).sorted().toList();
     }
     BoardDesign design(){return board.design();}
-    Fixture.Placement draft(){return new Fixture.Placement(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5],panels);}
+    Fixture.Placement draft(){return new Fixture.Placement(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5],panels,width16,height16,gateModel);}
     Fixture.Placement preview(BoardEntity b){return b==board?draft():null;}
     private String sid(){return slots.get(slot);}
     private Fixture.Art art(){return panels.getOrDefault(sid(),new Fixture.Art(Map.of(),""));}
@@ -142,10 +156,35 @@ public class FixtureScreen extends Screen {
                 status="已复制到另一面，应用后保存";
             });y+=20;
         }
-        button(x,y,w,"恢复本面",NORMAL,()->panels.remove(sid()));
+        if (!zoneName.isEmpty()) {
+            button(x,y,half,"填入本站名",NORMAL,()->{field=0;setText(zoneName);});
+            button(x+half+2,y,w-half-2,"恢复本面",NORMAL,()->panels.remove(sid()));
+        } else button(x,y,w,"恢复本面",NORMAL,()->panels.remove(sid()));
         if(!fields.isEmpty() && y+28<bottom-34)label(x,y+22,"中文字体　"+SignFonts.chineseFamily());
     }
+    private void specs(int x,int y,int w){
+        if(Fixture.sign(board.fixture())){
+            label(x,y,"牌面尺寸（格）　0 使用模型原尺寸");
+            label(x,y+25,"宽");label(x,y+48,Fixture.floorSign(board.fixture())?"长":"高");
+            widthInput=input(x+20,y+20,w-20,Double.toString(width16/16d),8,"宽度",s->{var n=dimension(s);if(n>=0)width16=n;});
+            heightInput=input(x+20,y+43,w-20,Double.toString(height16/16d),8,"高度",s->{var n=dimension(s);if(n>=0)height16=n;});
+        }else{
+            label(x,y,"横向排列（含当前闸机）");label(x,y+25,"台数");label(x,y+48,"间距／格");
+            countInput=input(x+45,y+20,w-45,Integer.toString(arrayCount),2,"台数",s->{try{arrayCount=Integer.parseInt(s);}catch(NumberFormatException ignored){}});
+            pitchInput=input(x+45,y+43,w-45,Double.toString(pitch16/16d),8,"间距",s->{var n=dimension(s);if(n>=0)pitch16=n;});
+            label(x,y+72,"拖入 .bbmodel（open 动画）");
+            button(x,y+92,w,gateModel.isEmpty()?"内置闸门":"恢复内置模型",NORMAL,()->gateModel="");
+        }
+    }
+    int previewCount(){return specifications?Math.clamp(arrayCount,1,16):1;}
+    float previewSpacing(){return Math.clamp(pitch16,16,128)/16f;}
+    final void showDimensions(){specifications=true;collapsed=false;}
+    private static int dimension(String text){
+        try{double v=Double.parseDouble(text);return Double.isFinite(v)&&v>=0 && v<=32?(int)Math.round(v*16):-1;}
+        catch(NumberFormatException ex){return -1;}
+    }
     @Override protected void init(){
+        widthInput=heightInput=countInput=pitchInput=null;
         clearWidgets();captions.clear();board.previewInWorld(true);
         leftWidth=Math.min(132,Math.max(82,width/5));panelWidth=Math.min(208,Math.max(145,(width-120)/2));
         right=width-panelWidth-3;top=Math.max(2,(height-268)/2);bottom=Math.min(height-2,top+268);
@@ -153,7 +192,10 @@ public class FixtureScreen extends Screen {
         button(5,top+20,leftWidth/2-2,"位移",rotate?NORMAL:SELECTED,()->{rotate=false;gizmo.release();});
         button(5+leftWidth/2,top+20,leftWidth/2-2,"旋转",rotate?SELECTED:NORMAL,()->{rotate=true;gizmo.release();});
         button(5,top+65,leftWidth-3,"复位六轴",NORMAL,()->Arrays.fill(axes,0));
-        if(hasContent()||!slots.isEmpty()){
+        boolean configurable=Fixture.sign(board.fixture())||Fixture.gate(board.fixture());
+        if(configurable)button(5,top+106,leftWidth-3,specifications?"返回编辑":Fixture.sign(board.fixture())?"牌面尺寸":"排列／模型",specifications?SELECTED:NORMAL,()->{specifications=!specifications;collapsed=false;});
+        if(specifications)specs(x,y,w);
+        else if(hasContent()||!slots.isEmpty()){
             boolean hasFonts=!fontTargets().isEmpty();
             if(hasFonts)button(right,top,55,fontList?"返回编辑":"字库导入",fontList?SELECTED:NORMAL,()->{fontList=!fontList;collapsed=false;applyColor=null;fontTarget=fontPage=0;});
             int offset=hasFonts?57:0;
@@ -174,12 +216,21 @@ public class FixtureScreen extends Screen {
         addRenderableWidget(new InspectorButton(5,top+85,leftWidth-3,17,"取消",NORMAL,b->onClose()));
         button(x,footer,w,"应用",PRIMARY,()->{
             if(applyColor!=null && !validHex)throw new IllegalArgumentException("请输入六位 HEX 颜色");
-            PacketDistributor.sendToServer(new BoardNetwork.Adjust(board.getBlockPos(),revision,BoardDesign.JSON.toJson(draft()),design().json()));onClose();
+            if(widthInput!=null && (dimension(widthInput.getValue())<0||dimension(heightInput.getValue())<0))
+                throw new IllegalArgumentException("尺寸须为 0 至 32 格");
+            if(countInput!=null && (!countInput.getValue().matches("[0-9]+") || arrayCount<1 || arrayCount>16 || dimension(pitchInput.getValue())<16 || pitch16>128))
+                throw new IllegalArgumentException("台数须为 1 至 16，间距须为 1 至 8 格");
+            PacketDistributor.sendToServer(new BoardNetwork.Adjust(board.getBlockPos(),revision,BoardDesign.JSON.toJson(draft()),design().json(),arrayCount,pitch16));onClose();
         });
     }
     @Override public void removed(){board.previewInWorld(false);gizmo.release();super.removed();}
     @Override public void onFilesDrop(List<Path> paths){
         if(paths.isEmpty())return;
+        if(Fixture.gate(board.fixture()) && paths.getFirst().getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bbmodel")){
+            com.omiyaplus.railx.platform.door.client.DoorClientAssets.importFile(board.getBlockPos(),paths.getFirst(),false,id->{
+                if(minecraft.screen==this){gateModel=id;specifications=true;status="闸门模型已导入，应用后保存";init();}
+            });return;
+        }
         if(SignFonts.accepts(paths.getFirst())){
             try{
                 var names=fontTargets();if(names.isEmpty())throw new IllegalArgumentException("先选择一个文字栏");
@@ -193,7 +244,7 @@ public class FixtureScreen extends Screen {
         catch(Exception ex){status=ex.getMessage();}
     }
     @Override public boolean mouseClicked(double x,double y,int btn){
-        boolean overLeft=x<=leftWidth+5 && y>=top && y<=top+105;
+        boolean overLeft=x<=leftWidth+5 && y>=top && y<=top+125;
         boolean overRight=x>=right && ((y>=top && y<=(collapsed?top+17:bottom)) || y>=bottom-20 && y<=bottom);
         if(btn==0 && !overLeft && !overRight && gizmo.press(this,x,y))return true;
         return super.mouseClicked(x,y,btn);
@@ -202,10 +253,10 @@ public class FixtureScreen extends Screen {
     @Override public boolean mouseReleased(double x,double y,int btn){gizmo.release();return super.mouseReleased(x,y,btn);}
     @Override public void renderBackground(GuiGraphics g,int x,int y,float dt){}
     @Override public void render(GuiGraphics g,int x,int y,float dt){
-        gizmo.draw(this,g);g.fill(2,top,leftWidth+5,top+104,0xf0202428);g.drawString(font,title,5,top+5,-1,false);
+        gizmo.draw(this,g);g.fill(2,top,leftWidth+5,top+((Fixture.sign(board.fixture())||Fixture.gate(board.fixture()))?125:104),0xf0202428);g.drawString(font,title,5,top+5,-1,false);
         double unit=rotate?360d/256:1d/16;
         for(int i=0;i<3;i++)g.drawString(font,"XYZ".substring(i,i+1)+String.format(Locale.ROOT,rotate?" %.1f°":" %.2f",axes[i+(rotate?3:0)]*unit),5+i*(leftWidth/3),top+47,0xffdce0de,false);
-        if(!collapsed && (hasContent()||!slots.isEmpty()))g.fill(right,top,right+panelWidth,bottom,0xf0202428);
+        if(!collapsed && (specifications||hasContent()||!slots.isEmpty()))g.fill(right,top,right+panelWidth,bottom,0xf0202428);
         for(var c:captions)g.drawString(font,c.text,c.x,c.y,0xffc3c9d2,false);
         if(!status.isEmpty()){
             var message=font.plainSubstrByWidth(status,panelWidth-8);

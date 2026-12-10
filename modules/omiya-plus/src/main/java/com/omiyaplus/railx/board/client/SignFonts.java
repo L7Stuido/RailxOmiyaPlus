@@ -83,15 +83,17 @@ final class SignFonts {
             java.awt.font.TextAttribute.SIZE,(float)size));
     }
     static void draw(java.awt.Graphics2D g,String text,float x,float y){
-        Font font=g.getFont();
-        if(font.canDisplayUpTo(text)<0){g.drawString(text,x,y);return;}
+        if(!text.isEmpty())layout(g,text,g.getFont()).draw(g,x,y);
+    }
+    static java.awt.font.TextLayout layout(java.awt.Graphics2D g,String text,Font font){
+        if(font.canDisplayUpTo(text)<0)return new java.awt.font.TextLayout(text,font,g.getFontRenderContext());
         java.text.AttributedString run=new java.text.AttributedString(text);
         run.addAttribute(java.awt.font.TextAttribute.FONT,font);
-        var fallback=new Font("Dialog",font.getStyle(),font.getSize());
+        var fallback=new Font("Dialog",font.getStyle(),1).deriveFont(font.getSize2D());
         for(int i=0;i<text.length();){int cp=text.codePointAt(i),end=i+Character.charCount(cp);
             if(!font.canDisplay(cp))run.addAttribute(java.awt.font.TextAttribute.FONT,fallback,i,end);
             i=end;
         }
-        g.drawString(run.getIterator(),x,y);
+        return new java.awt.font.TextLayout(run.getIterator(),g.getFontRenderContext());
     }
 }

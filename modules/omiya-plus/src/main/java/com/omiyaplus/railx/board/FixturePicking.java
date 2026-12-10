@@ -29,7 +29,7 @@ public final class FixturePicking {
         for(var owner:owners){
             if(!(level.getBlockEntity(owner) instanceof BoardEntity b))continue;
             var base=Fixture.transform(b.fixture(),b.design(),b.placement());var origin=Vec3.atLowerCornerOf(owner);
-            for(var box:Fixture.selection(b.fixture(),b.design())){
+            for(var box:Fixture.selection(b.fixture(),b.design(),b.placement(),b.isOpen())){
                 if(!Fixture.visible(box.group(),b.fixture(),b.design().mount()))continue;
                 var transform=Fixture.part(base,box.group(),b.isOpen());var inverse=new Matrix4f(transform).invert();
                 var start=new Vec3(inverse.transformPosition(eye.subtract(origin).toVector3f()));
