@@ -27,8 +27,14 @@ public record StationSpan(Kind kind, BlockPos control, Vec3 a, Vec3 b, Vec3 hand
     public StationSpan(Kind kind, BlockPos control, Vec3 a, Vec3 b, Vec3 handleA, Vec3 handleB, String model, boolean reverse){
         this(kind,control,a,b,handleA,handleB,model,reverse,defaultWidth(kind),0);
     }
-    private static double defaultWidth(Kind kind){return kind==Kind.ESCALATOR?.625:kind==Kind.STAIRS?1.125:2.45;}
-    public enum Kind { CANOPY, STAIRS, ESCALATOR }
+    private static double defaultWidth(Kind kind){return kind.railing()?.20:kind==Kind.ESCALATOR?.625:kind==Kind.STAIRS?1.125:2.45;}
+    public enum Kind {
+        CANOPY, STAIRS, ESCALATOR, TUBE_RAIL, PICKET_RAIL;
+
+        public boolean railing() { return this == TUBE_RAIL || this == PICKET_RAIL; }
+        public boolean curved() { return this == CANOPY || railing(); }
+        public double maxGrade() { return railing() ? .8 : .5; }
+    }
     public StationSpan {
         if(!Double.isFinite(cant+cantB)||Math.abs(cant)>20||Math.abs(cantB)>20)throw new IllegalArgumentException("横倾限 ±20°");
         if(!Double.isFinite(walkingHalfWidth)||walkingHalfWidth<.2||walkingHalfWidth>6)throw new IllegalArgumentException("步行面半宽须在 0.2 至 6 格之间");
@@ -48,11 +54,11 @@ public record StationSpan(Kind kind, BlockPos control, Vec3 a, Vec3 b, Vec3 hand
         Vec3 delta=last.subtract(first).multiply(1,0,1);
         double run=delta.length();
         if(run<1.5 || run>96)throw new IllegalArgumentException("水平跨度须为 1.5 至 96 格");
-        if(kind==Kind.CANOPY) {
+        if(kind.curved()) {
             Vec3 u=heading(firstAxis), v=heading(lastAxis);
             if(u.dot(delta)<0)u=u.scale(-1);
             if(v.dot(delta)<0)v=v.scale(-1);
-            if(Math.abs(first.y-last.y)>run*.5)throw new IllegalArgumentException("雨棚高差过大");
+            if(Math.abs(first.y-last.y)>run*kind.maxGrade())throw new IllegalArgumentException("设施两端高差过大");
             return new StationSpan(kind,control,first,last,first.add(u.scale(run/3)),last.subtract(v.scale(run/3)),"",false);
         }
         Vec3 axis=heading(delta);
@@ -64,7 +70,7 @@ public record StationSpan(Kind kind, BlockPos control, Vec3 a, Vec3 b, Vec3 hand
     }
     public StationSpan appearance(String id,boolean reversed){return new StationSpan(kind,control,a,b,handleA,handleB,id,reversed,StationModels.width(id,defaultWidth(kind)),cant,nodeA,nodeB,cantB);}
     public Vec3 at(double t){
-        if(kind!=Kind.CANOPY)return a.lerp(b,t);
+        if(!kind.curved())return a.lerp(b,t);
         double u=1-t;
         return a.scale(u*u*u).add(handleA.scale(3*u*u*t)).add(handleB.scale(3*u*t*t)).add(b.scale(t*t*t));
     }
@@ -75,7 +81,7 @@ public record StationSpan(Kind kind, BlockPos control, Vec3 a, Vec3 b, Vec3 hand
     }
     public double crossRise(double x,double t){return x*Math.tan(Math.toRadians(cant+(cantB-cant)*Math.clamp(t,0,1)));}
     public double run(){return Math.hypot(b.x-a.x,b.z-a.z);}
-    public int modules(){return Math.max(1,(int)Math.round(kind==Kind.CANOPY?run()/4:Math.max(run()/4,(b.y-a.y)/2)));}
+    public int modules(){return Math.max(1,(int)Math.round(kind.railing()?run()/2:kind==Kind.CANOPY?run()/4:Math.max(run()/4,(b.y-a.y)/2)));}
     public Vec3 along(){return b.subtract(a).multiply(1,0,1).normalize();}
     public double halfWidth(){return walkingHalfWidth;}
     public double landing(){return kind==Kind.ESCALATOR?.875:13d/16;}

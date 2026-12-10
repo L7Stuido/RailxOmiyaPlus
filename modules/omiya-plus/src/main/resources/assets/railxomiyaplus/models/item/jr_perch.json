@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"perch","textures":{"particle":"railxomiyaplus:fixture/perch/body","body":"railxomiyaplus:fixture/perch/body"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

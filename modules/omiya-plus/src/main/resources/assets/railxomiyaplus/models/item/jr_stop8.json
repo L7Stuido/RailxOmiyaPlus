@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"stop8","textures":{"particle":"railxomiyaplus:fixture/stop8/body","body":"railxomiyaplus:fixture/stop8/body","stop8_north":"railxomiyaplus:fixture/stop8/stop8_north"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

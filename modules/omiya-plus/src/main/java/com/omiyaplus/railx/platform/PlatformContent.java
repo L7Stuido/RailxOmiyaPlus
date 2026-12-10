@@ -6,7 +6,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.*;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraft.network.chat.Component;
+import com.omiyaplus.railx.board.BoardContent;
 import com.lhwdev.minecraft.railx.flexiTrack.FlexiTrackMaterial;
 import com.simibubi.create.content.trains.track.*;
 import net.minecraft.core.registries.Registries;
@@ -38,9 +39,32 @@ public final class PlatformContent {
         return ITEMS.register("station_"+kind.name().toLowerCase(java.util.Locale.ROOT),()->new com.omiyaplus.railx.station.StationTool(kind));
     }
     public static final DeferredItem<com.omiyaplus.railx.station.StationTool> CANOPY=tool(com.omiyaplus.railx.station.StationSpan.Kind.CANOPY), STAIRS=tool(com.omiyaplus.railx.station.StationSpan.Kind.STAIRS), ESCALATOR=tool(com.omiyaplus.railx.station.StationSpan.Kind.ESCALATOR);
-    public static void register(IEventBus bus){
-        FlexiTrackMaterial.INSTANCE.addMaterial(EDGE,EDGE);
-        BLOCKS.register(bus);ITEMS.register(bus);ENTITIES.register(bus);bus.addListener(PlatformContent::creative);
+    public static final DeferredItem<com.omiyaplus.railx.station.StationTool> TUBE_RAIL = tool(com.omiyaplus.railx.station.StationSpan.Kind.TUBE_RAIL);
+    public static final DeferredItem<com.omiyaplus.railx.station.StationTool> PICKET_RAIL = tool(com.omiyaplus.railx.station.StationSpan.Kind.PICKET_RAIL);
+    private static final DeferredItem<Item> TAB_ICON = ITEMS.registerSimpleItem("station_equipment_icon");
+    private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, RailxOmiyaPlus.MOD_ID);
+    static {
+        TABS.register("station_equipment", () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.railxomiyaplus.station_equipment"))
+            .icon(() -> TAB_ICON.get().getDefaultInstance())
+            .displayItems((parameters, output) -> {
+                output.accept(ITEM);
+                output.accept(SCREEN_DOOR_ITEM);
+                output.accept(CANOPY);
+                output.accept(STAIRS);
+                output.accept(ESCALATOR);
+                output.accept(TUBE_RAIL);
+                output.accept(PICKET_RAIL);
+                output.accept(BoardContent.GUIDE.item());
+                output.accept(BoardContent.PLATFORM.item());
+                output.accept(BoardContent.CONCOURSE.item());
+                BoardContent.FIXTURES.forEach(entry->output.accept(entry.item()));
+            }).build());
     }
-    private static void creative(BuildCreativeModeTabContentsEvent event){if(event.getTabKey()==CreativeModeTabs.BUILDING_BLOCKS){event.accept(ITEM);event.accept(SCREEN_DOOR_ITEM);event.accept(CANOPY);event.accept(STAIRS);event.accept(ESCALATOR);}}
+
+    public static void register(IEventBus bus){
+        BoardContent.init(bus);
+        FlexiTrackMaterial.INSTANCE.addMaterial(EDGE,EDGE);
+        BLOCKS.register(bus);ITEMS.register(bus);ENTITIES.register(bus);TABS.register(bus);
+    }
 }

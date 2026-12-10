@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"speaker","textures":{"particle":"railxomiyaplus:fixture/speaker/body","body":"railxomiyaplus:fixture/speaker/body"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

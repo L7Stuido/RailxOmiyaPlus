@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"queue","textures":{"particle":"railxomiyaplus:fixture/queue/body","body":"railxomiyaplus:fixture/queue/body","queue_up":"railxomiyaplus:fixture/queue/queue_up"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

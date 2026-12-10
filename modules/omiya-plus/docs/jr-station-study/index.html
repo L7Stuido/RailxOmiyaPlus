@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JR 车站设施模型图册 · RailxOmiyaPlus</title>
+<link rel="stylesheet" href="assets/study.css"></head><body>
+<header><div class="line"></div><div><div class="brand">RailxOmiyaPlus</div><h1>JR 车站设施模型图册</h1></div><a class="sheet" href="总览样张.jpg">整套样张 ↗</a></header>
+<main><aside><label for="group">设施类别</label><select id="group"><option value="">全部设施</option></select><nav id="list" aria-label="选择模型"></nav></aside>
+<section class="work">
+<div class="heading"><div><div id="kind"></div><h2 id="title"></h2></div><a id="sourceModel">打开 .bbmodel ↗</a></div>
+<div id="stage"><div id="canvasArea"></div><img id="fallback" hidden alt="模型静态预览"><div class="viewtools"><button id="front">正视</button><button id="angle">斜视</button><button id="frame">居中</button></div><small id="help">拖动空白处环视 · 滚轮缩放</small></div>
+<div class="tools"><div class="toolrow"><button id="view" aria-pressed="true">查看</button><button id="move">移动</button><button id="rotate">旋转</button><button id="space">世界轴</button><label class="snap"><input id="snap" type="checkbox" checked> 吸附</label><button id="reset">复位</button></div>
+<div class="coords"><div><b>位移</b><span>格</span></div><div id="pos"></div><div><b>旋转</b><span>°</span></div><div id="rot"></div></div></div>
+<section id="artEditor" hidden><h3>牌面编辑</h3><label>编辑位置 <select id="artSlot"></select></label>
+<canvas id="artPreview" aria-label="当前牌面预览"></canvas><div id="artFields"></div>
+<div class="artButtons"><label>替换 PNG<input id="importArtwork" type="file" accept="image/png"></label><label>载入本机字体<input id="artFont" type="file" accept=".ttf,.otf,.woff,.woff2"></label><button id="restoreFace">恢复本面</button><button id="exportArtwork">导出游戏图块 PNG</button><button id="exportBB">导出自定义模型</button></div>
+<small>静态文字使用本机 JNR_Font。游戏内可将图块 PNG 拖入组合式导向牌的图案槽。</small><output id="artStatus" aria-live="polite"></output></section>
+<p id="desc"></p><div id="formnotes"></div></section>
+<section class="reference"><h3>实站对照</h3><a id="photoSource" target="_blank" rel="noreferrer"><img id="photo" alt="实物参照"></a><h4 id="photoTitle"></h4><p id="credit"></p><a id="photoLink" target="_blank" rel="noreferrer">查看原始照片与署名 ↗</a><hr><h3>材料取色</h3><div id="swatches"></div><small>按实拍的金属、木条和塑胶区域取样。光照随拍摄条件而变化。</small>
+<hr><h3>沿旅客动线查看</h3><div id="route"></div></section>
+</main><footer>本地审阅样张 · 模型坐标 16 单位 = 1 格 <a href="车站设备创造栏.jpg">游戏内创造栏</a> <a href="两点栏杆实机.jpg">栏杆铺设实机</a> <a href="资料来源.md">照片与字体来源</a></footer>
+<script src="assets/three.min.js"></script><script src="assets/OrbitControls.js"></script><script src="assets/TransformControls.js"></script><script src="assets/catalog.js"></script><script src="assets/editable-models.js"></script><script src="assets/study.js"></script><script src="assets/artwork.js"></script><script>startStudy();</script></body></html>

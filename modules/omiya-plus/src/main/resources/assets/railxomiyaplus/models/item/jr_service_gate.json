@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"service-gate","textures":{"particle":"railxomiyaplus:fixture/service-gate/body","body":"railxomiyaplus:fixture/service-gate/body"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

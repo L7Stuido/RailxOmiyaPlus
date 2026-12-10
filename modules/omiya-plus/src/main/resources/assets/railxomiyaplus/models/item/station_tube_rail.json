@@ -1,0 +1,22 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "railxomiyaplus:station_item",
+  "builtin": "station:tube_rail",
+  "textures": {
+    "particle": "railxomiyaplus:item/railing_steel"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        225,
+        0
+      ],
+      "scale": [
+        1.07,
+        1.07,
+        1.07
+      ]
+    }
+  }
+}

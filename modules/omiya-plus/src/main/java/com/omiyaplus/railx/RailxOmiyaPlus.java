@@ -26,6 +26,7 @@ public final class RailxOmiyaPlus {
 	}
 
 	private void registerPayloads(RegisterPayloadHandlersEvent event) {
+        com.omiyaplus.railx.board.BoardNetwork.register(event);
 		com.omiyaplus.railx.platform.door.DoorPackets.register(event);
         com.omiyaplus.railx.station.StationEdit.register(event);
         com.omiyaplus.railx.network.GuardPlanPackets.register(event);

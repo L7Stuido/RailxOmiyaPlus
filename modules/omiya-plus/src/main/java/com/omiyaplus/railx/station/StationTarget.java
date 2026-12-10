@@ -31,7 +31,7 @@ public final class StationTarget {
             distance=t;nearest=at;
         }
         for(var s:spans.all()){
-            if(s.kind()==StationSpan.Kind.CANOPY)continue;
+            if(s.kind().curved())continue;
             for(boolean upper:new boolean[]{false,true}){
                 Vec3 center=upper?s.b():s.a();double t=(center.y-eye.y)/look.y;
                 if(t<=0||t>=distance-.0001)continue;

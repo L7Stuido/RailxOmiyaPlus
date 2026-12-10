@@ -312,7 +312,7 @@ public final class TurnoutScene {
                     var axisRules = rules.stream().filter(r -> Math.abs(r.path().route.project(block.center).forward().dot(direction)) > 0.999).toList();
                     List<List<BladeMesh.Vertex>> polygons = new ArrayList<>();
                     var world=block.quads.stream().map(q->BladeMesh.read(q,transform,Vec3.atLowerCornerOf(pos))).toList();
-                    var removed=SleeperGeometry.removed(world,steel,sleeperPlan);
+                    var removed=SleeperGeometry.removed(world,steel,sleeperPlan,direction);
                     for (int index=0;index<block.quads.size();index++) {
                         if(removed.contains(index))continue;
                         var quad=block.quads.get(index);var polygon = world.get(index);

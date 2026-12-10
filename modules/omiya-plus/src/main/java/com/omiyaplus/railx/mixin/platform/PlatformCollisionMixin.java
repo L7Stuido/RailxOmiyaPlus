@@ -27,6 +27,7 @@ public interface PlatformCollisionMixin {
         var doors=level instanceof ServerLevel server?com.omiyaplus.railx.platform.door.DoorData.get(server).index
             :com.omiyaplus.railx.platform.door.DoorClientState.index;
         extra.addAll(doors.collisions(box));
+        com.omiyaplus.railx.board.FixtureCollisions.collect(level,box,extra);
         if(!extra.isEmpty())cir.setReturnValue(Iterables.concat(cir.getReturnValue(),extra));
     }
 }

@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"booth","textures":{"particle":"railxomiyaplus:fixture/booth/body","body":"railxomiyaplus:fixture/booth/body","booth_north":"railxomiyaplus:fixture/booth/booth_north"}}

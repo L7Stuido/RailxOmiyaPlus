@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"exit","textures":{"particle":"railxomiyaplus:fixture/exit/body","body":"railxomiyaplus:fixture/exit/body","exit_north":"railxomiyaplus:fixture/exit/exit_north","exit_south":"railxomiyaplus:fixture/exit/exit_south"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

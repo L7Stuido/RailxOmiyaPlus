@@ -12,6 +12,9 @@ public final class StationIndex {
     private final Map<BlockPos,StationSpan> spans=new LinkedHashMap<>();
     private final Map<Long,Set<StationSpan>> nearby=new HashMap<>();
     private final Map<BlockPos,Map<Integer,List<Piece>>> treads=new HashMap<>();
+    // Each collision box is local to a short piece of railing; queries only visit occupied sections.
+    private final Map<Long,List<FencePiece>> fenceSections=new HashMap<>();
+    private record FencePiece(BlockPos owner, AABB box, VoxelShape shape) {}
     private record Piece(AABB bounds,VoxelShape shape){}
     private final Map<BlockPos,LinkedHashSet<BlockPos>> incident=new HashMap<>();
     private final Map<Long,Set<BlockPos>> byChunk=new HashMap<>();
@@ -45,6 +48,10 @@ public final class StationIndex {
     public void remove(BlockPos pos){
         var removed=spans.remove(pos);if(removed==null)return;
         detach(removed.nodeA(),pos);detach(removed.nodeB(),pos);
+        if(removed.kind().railing()) fenceSections.values().removeIf(list -> {
+            list.removeIf(piece -> piece.owner().equals(pos));
+            return list.isEmpty();
+        });
         treads.remove(pos);
         nearby.values().removeIf(list->{list.removeIf(s->s.control().equals(pos));return list.isEmpty();});
     }
@@ -53,6 +60,10 @@ public final class StationIndex {
         if(spans.size()>=1024 && get(s.control())==null)throw new IllegalArgumentException("设施数量已达上限");
         remove(s.control());spans.put(s.control(),s);
         attach(s.nodeA(),s.control());attach(s.nodeB(),s.control());
+        if(s.kind().railing()) {
+            indexFence(s);
+            return;
+        }
         if(s.kind()==StationSpan.Kind.CANOPY)return;
         var axis=s.along();int n=s.modules();
         for(int i=0;i<n;i++){
@@ -62,6 +73,23 @@ public final class StationIndex {
             AABB box=new AABB(a,b).inflate(s.halfWidth()+.3,1.25,s.halfWidth()+.3);
             for(int x=sec(box.minX);x<=sec(box.maxX);x++)for(int y=sec(box.minY);y<=sec(box.maxY);y++)for(int z=sec(box.minZ);z<=sec(box.maxZ);z++)
                 nearby.computeIfAbsent(SectionPos.asLong(x,y,z),k->new HashSet<>()).add(s);
+        }
+    }
+    private void indexFence(StationSpan span) {
+        int count = span.modules();
+        for(int i=0;i<count;i++) {
+            Vec3 a=span.at(i/(double)count), b=span.at((i+1d)/count);
+            int steps=Math.max(1,(int)Math.ceil(a.distanceTo(b)*4));
+            for(int j=0;j<steps;j++) {
+                var from=a.lerp(b,j/(double)steps);
+                var to=a.lerp(b,(j+1d)/steps);
+                AABB box=new AABB(from,to).inflate(.06,0,.06).expandTowards(0,.95,0);
+                var piece=new FencePiece(span.control(),box,Shapes.create(box));
+                for(int x=sec(box.minX);x<=sec(box.maxX);x++)
+                    for(int y=sec(box.minY);y<=sec(box.maxY);y++)
+                        for(int z=sec(box.minZ);z<=sec(box.maxZ);z++)
+                            fenceSections.computeIfAbsent(SectionPos.asLong(x,y,z),k->new ArrayList<>()).add(piece);
+            }
         }
     }
     private List<Piece> tread(StationSpan s,int i){
@@ -108,8 +136,18 @@ public final class StationIndex {
     }
     private static int sec(double x){return Mth.floor(x)>>4;}
     public void collisions(AABB box,List<VoxelShape> out){
-        if(nearby.isEmpty())return;
+        if(nearby.isEmpty() && fenceSections.isEmpty())return;
         int x0=sec(box.minX),x1=sec(box.maxX),y0=sec(box.minY),y1=sec(box.maxY),z0=sec(box.minZ),z1=sec(box.maxZ);
+        if(!fenceSections.isEmpty()) {
+            java.util.function.Consumer<List<FencePiece>> collect = pieces -> {
+                for(var piece:pieces) if(piece.box().intersects(box)) out.add(piece.shape());
+            };
+            if((long)(x1-x0+1)*(y1-y0+1)*(z1-z0+1)>4096) fenceSections.values().forEach(collect);
+            else for(int x=x0;x<=x1;x++)for(int y=y0;y<=y1;y++)for(int z=z0;z<=z1;z++) {
+                var pieces=fenceSections.get(SectionPos.asLong(x,y,z));
+                if(pieces!=null) collect.accept(pieces);
+            }
+        }
         Collection<StationSpan> candidates;
         if(x0==x1&&y0==y1&&z0==z1)candidates=nearby.getOrDefault(SectionPos.asLong(x0,y0,z0),Set.of());
         else if((long)(x1-x0+1)*(y1-y0+1)*(z1-z0+1)>4096)candidates=spans.values();
@@ -119,7 +157,7 @@ public final class StationIndex {
                 candidates.addAll(nearby.getOrDefault(SectionPos.asLong(x,y,z),Set.of()));
         }
         for(var s:candidates){
-            if(s.kind()==StationSpan.Kind.CANOPY)continue;
+            if(s.kind().curved())continue;
             Vec3 center=box.getCenter().subtract(s.a()),dir=s.along();
             double radius=(box.getXsize()*Math.abs(dir.x)+box.getZsize()*Math.abs(dir.z))*.5+.15;
             double lateralRadius=(box.getXsize()*Math.abs(dir.z)+box.getZsize()*Math.abs(dir.x))*.5;

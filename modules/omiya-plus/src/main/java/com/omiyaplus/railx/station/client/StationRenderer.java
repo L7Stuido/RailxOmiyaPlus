@@ -27,7 +27,11 @@ import java.util.concurrent.*;
 /** Batches static module faces by section and texture. Only nearby tread belts have separate draws. */
 @EventBusSubscriber(modid="railxomiyaplus",value=Dist.CLIENT)
 public final class StationRenderer {
-    record Part(StationSpan span,PlatformGeometry deck,String id,int i,int count,Vec3 start,Vec3 end){}
+    record Part(StationSpan span,PlatformGeometry deck,String id,int i,int count,Vec3 start,Vec3 end,boolean startPost,boolean endPost){
+        Part(StationSpan span,PlatformGeometry deck,String id,int i,int count,Vec3 start,Vec3 end) {
+            this(span,deck,id,i,count,start,end,true,true);
+        }
+    }
     private record Surface(ResourceLocation texture,boolean glass,boolean lamp,StationSpan belt){}
     private record Batch(Surface surface,VertexBuffer buffer,int vertices){}
     private record Definition(Map<DoorRenderer.Key,List<float[]>> faces,Matrix4f[] pose,DoorModel model){}
@@ -90,7 +94,10 @@ public final class StationRenderer {
         StationScreen.changed=false;Map<Long,List<Part>> groups=new LinkedHashMap<>();
         for(var actual:PlatformClientState.stations.all()){
             var s=StationScreen.preview(actual);int n=s.modules();
-            for(int i=0;i<n;i++)add(groups,new Part(s,null,s.asset(),i,n,s.at(i/(double)n),s.at((i+1d)/n)));
+            boolean startPost=!s.kind().railing() || ownsFencePost(s,s.nodeA());
+            boolean endPost=!s.kind().railing() || ownsFencePost(s,s.nodeB());
+            for(int i=0;i<n;i++)add(groups,new Part(s,null,s.asset(),i,n,s.at(i/(double)n),s.at((i+1d)/n),
+                i>0 || startPost,i==n-1 && endPost));
         }
         if(decks!=null)for(var g:decks.geometries()){
             String id=deckModel(g.curve.id());if(id.isEmpty())continue;
@@ -99,6 +106,10 @@ public final class StationRenderer {
         sections.entrySet().removeIf(e->{if(e.getValue().parts.equals(groups.get(e.getKey())))return false;e.getValue().close();return true;});
         groups.forEach((k,v)->sections.computeIfAbsent(k,unused->new Section(k,v)));
         snapshot=PlatformClientState.version();scene=PlatformClientState.stations;
+    }
+    private static boolean ownsFencePost(StationSpan s,BlockPos node) {
+        return PlatformClientState.stations.links(node).stream().filter(link->link.kind().railing() && link.model().isEmpty())
+            .noneMatch(link->link.control().compareTo(s.control())<0);
     }
     public static String deckModel(UUID id){return StationScreen.deckPreview(id,PlatformClientState.deckModels.getOrDefault(id,""));}
     static void miniature(net.minecraft.client.gui.GuiGraphics gui,String id,int x,int y,float extent,float yaw){
@@ -119,7 +130,7 @@ public final class StationRenderer {
     private static String group(Definition def,int owner){
         for(int i=owner;i>0;i=def.model.bones.get(i).parent()){
             String name=def.model.groupNames.getOrDefault(def.model.bones.get(i).id(),"").toLowerCase(Locale.ROOT);
-            if(Set.of("lower_landing","upper_landing","steps","lighting","services").contains(name))return name;
+            if(Set.of("lower_landing","upper_landing","steps","lighting","services","start_post","end_post").contains(name))return name;
         }return "";
     }
     static Vec3 point(Part p,Vector3f v,String group,AABB modelBounds){
@@ -131,6 +142,13 @@ public final class StationRenderer {
         var s=p.span;double t=v.z/4;
         Vec3 u=p.end.subtract(p.start).multiply(1,0,1).normalize();
         Vec3 right=new Vec3(u.z,0,-u.x);
+        if(s.kind().railing()) {
+            double at=v.z/2d;
+            // Posts have a fixed cross-section and remain vertical on a grade.
+            double anchor=group.equals("start_post")?0:group.equals("end_post")?1:at;
+            return p.start.lerp(p.end,anchor).add(u.scale((at-anchor)*2)).add(right.scale(v.x))
+                .add(0,v.y+s.crossRise(v.x,(p.i+anchor)/p.count),0);
+        }
         if(s.kind()==StationSpan.Kind.CANOPY){
             return s.canopyPoint(p.i,p.count,v.x,v.y,v.z);
         }
@@ -198,6 +216,8 @@ public final class StationRenderer {
                 var p=input.part;var def=input.definition;var images=input.images;
                 for(var e:def.faces.entrySet()){
                     var k=e.getKey();String g=group(def,k.bone());
+                    if(p.span!=null && p.span.kind().railing() && ((g.equals("start_post") && !p.startPost)
+                        || (g.equals("end_post") && !p.endPost)))continue;
                     if(g.equals("lower_landing")&&p.i!=0 || g.equals("upper_landing")&&p.i+1!=p.count)continue;
                     if(far&&!k.glow()&&(g.equals("lighting")||g.equals("services")))continue;
                     var belt=!far&&p.span!=null&&p.span.kind()==StationSpan.Kind.ESCALATOR&&g.equals("steps")?p.span:null;

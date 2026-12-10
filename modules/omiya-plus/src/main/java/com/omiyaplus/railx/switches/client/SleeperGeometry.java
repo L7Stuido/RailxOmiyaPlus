@@ -7,6 +7,9 @@ final class SleeperGeometry {
     /** Identify whole connected rail solids before removing ties/clips. Individual
      * tie faces near a rail must not be mistaken for a rail foot. */
     static Set<Integer> removed(List<List<BladeMesh.Vertex>> polygons,List<RailRule> steel,SleeperLayout.Plan plan){
+        return removed(polygons,steel,plan,null);
+    }
+    static Set<Integer> removed(List<List<BladeMesh.Vertex>> polygons,List<RailRule> steel,SleeperLayout.Plan plan,Vec3 blockAxis){
         Set<Integer> removed=new HashSet<>();
         for(var group:components(polygons)){
             var points=group.stream().flatMap(i->polygons.get(i).stream()).toList();
@@ -15,6 +18,14 @@ final class SleeperGeometry {
                 var stats=points.stream().mapToDouble(v->r.path().project(v.position()).distance()).summaryStatistics();
                 return stats.getMax()-stats.getMin()>.45;
             });
+            // A flexi endpoint can carry a second stock rail outside the surveyed
+            // branch. Recognise longitudinal steel in the baked block's own frame.
+            if (!rail && blockAxis != null) {
+                var along=points.stream().mapToDouble(v->v.position().dot(blockAxis)).summaryStatistics();
+                var lateral=blockAxis.cross(new Vec3(0,1,0)).normalize();
+                var across=points.stream().mapToDouble(v->v.position().dot(lateral)).summaryStatistics();
+                rail=along.getMax()-along.getMin()>.45 && across.getMax()-across.getMin()<.4;
+            }
             if(rail)continue;
             var bounds=TurnoutScene.meshBounds(List.of(points));
             if(plan.contains(bounds.getCenter()))removed.addAll(group);

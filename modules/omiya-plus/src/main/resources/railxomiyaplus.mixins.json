@@ -50,6 +50,8 @@
     "AdvancedRollerCopycatMixin"
   ],
   "client": [
+    "FixturePickMixin",
+    "FixtureUseMixin",
     "platform.IrisStationShadows",
     "lod.TrackContextAccessor",
     "lod.CommonTrackProviderAccessor",

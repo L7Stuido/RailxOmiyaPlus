@@ -156,6 +156,8 @@ class TurnoutGeometryV5Test {
             if(span>.9&&top>.13)assertFalse(removed.contains(i),"steel face removed");
             if(span<.3&&top>.06&&top<.065)assertTrue(removed.contains(i),"concrete sleeper face remains");
         }
+        assertEquals(removed,SleeperGeometry.removed(mesh,List.of(rules.getFirst()),plan,new Vec3(1,0,0)),
+            "a flexi endpoint with one surveyed stock rail must retain both running surfaces");
         assertEquals(32,mesh.size()-removed.size(),"PH has 32 running-rail faces (open web ends); all tie and chair faces must be removed");
         var shifted=mesh.stream().map(p->p.stream().map(v->new BladeMesh.Vertex(v.position().add(20,0,0),v.data())).toList()).toList();
         assertTrue(SleeperGeometry.removed(shifted,rules,plan).isEmpty(),"non-turnout model changed");

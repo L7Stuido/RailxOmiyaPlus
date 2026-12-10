@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"facilities","textures":{"particle":"railxomiyaplus:fixture/facilities/body","body":"railxomiyaplus:fixture/facilities/body","facility_north":"railxomiyaplus:fixture/facilities/facility_north","facility_south":"railxomiyaplus:fixture/facilities/facility_south"}}

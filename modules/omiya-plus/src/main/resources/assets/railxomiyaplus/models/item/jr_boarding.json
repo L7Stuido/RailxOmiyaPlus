@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"boarding","textures":{"particle":"railxomiyaplus:fixture/boarding/body","body":"railxomiyaplus:fixture/boarding/body","boarding_up":"railxomiyaplus:fixture/boarding/boarding_up"},"item":true,"display":{"gui":{"rotation":[18,150,0],"scale":[1.08,1.08,1.08]}}}

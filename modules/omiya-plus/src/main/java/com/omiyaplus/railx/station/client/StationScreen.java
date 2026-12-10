@@ -107,7 +107,7 @@ public final class StationScreen extends Screen {
         var camera=e.getCamera().getPosition();var source=mc.renderBuffers().bufferSource();var output=source.getBuffer(RenderType.lines());var pose=new PoseStack();
         boolean sub=fine&&Screen.hasShiftDown();var cursor=StationTool.pick(mc.level,hit,sub);
         Vec3 axis=StationTool.axis(mc.player.getLookAngle(),fine);
-        if(!tag.isEmpty()&&tool.kind!=StationSpan.Kind.CANOPY){
+        if(!tag.isEmpty()&&!tool.kind.curved()){
             var first=StationSpan.vec(tag,"P");cursor=StationTool.endpoint(tool,first,hit,mc.level,fine,sub);
             axis=StationTool.axis(cursor.subtract(first),fine);
         }
@@ -132,13 +132,13 @@ public final class StationScreen extends Screen {
         if(mc.player==null||mc.screen!=null||mc.options.hideGui||!(mc.player.getMainHandItem().getItem() instanceof StationTool tool))return;
         boolean fine=Screen.hasControlDown();var look=mc.player.getLookAngle();
         var tag=StationTool.selection(mc.player.getMainHandItem());
-        if(tool.kind!=StationSpan.Kind.CANOPY&&!tag.isEmpty()&&mc.hitResult instanceof BlockHitResult block){
+        if(!tool.kind.curved()&&!tag.isEmpty()&&mc.hitResult instanceof BlockHitResult block){
             var hit=StationTarget.surface(mc.level,mc.player,block);
             if(hit!=null)look=StationTool.endpoint(tool,StationSpan.vec(tag,"P"),hit,mc.level,fine,fine&&Screen.hasShiftDown()).subtract(StationSpan.vec(tag,"P"));
         }
         var axis=StationTool.axis(look,fine);double angle=com.omiyaplus.railx.placement.FineHeading.unsigned(com.omiyaplus.railx.placement.FineHeading.angle(axis));
         String label=com.omiyaplus.railx.placement.FineHeading.label(angle);
-        boolean flight=tool.kind!=StationSpan.Kind.CANOPY&&!tag.isEmpty();
+        boolean flight=!tool.kind.curved()&&!tag.isEmpty();
         double actual=flight?com.omiyaplus.railx.placement.FineHeading.unsigned(com.omiyaplus.railx.placement.FineHeading.angle(look)):angle;
         if(Math.abs(actual-angle)>1e-5)label="≈ "+label;
         String text=String.format(Locale.ROOT,"Axis = %s (%.2f°)   %s",label,Math.toDegrees(actual),fine?(Screen.hasShiftDown()?"Ctrl+Shift · 1/16":"Ctrl · 方块中心"):"方块中心");

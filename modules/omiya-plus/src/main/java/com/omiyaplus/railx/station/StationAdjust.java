@@ -30,7 +30,7 @@ public record StationAdjust(BlockPos node,BlockPos connection,int original,boole
         Vec3 shift=new Vec3(x,height,z),edited=anchor.add(shift);
         Vec3 nextA=end?s.a():edited,nextB=end?edited:s.b();
         Vec3 ha=s.handleA(),hb=s.handleB();
-        if(s.kind()==StationSpan.Kind.CANOPY){
+        if(s.kind().curved()){
             Vec3 tangent=h.subtract(anchor).yRot((float)(axes*FineHeading.STEP));
             Vec3 handle=edited.add(tangent).add(0,(end?-1:1)*grade*.01*tangent.horizontalDistance(),0);
             if(end)hb=handle;else ha=handle;
@@ -42,7 +42,7 @@ public record StationAdjust(BlockPos node,BlockPos connection,int original,boole
             ha=nextA.lerp(nextB,1d/3);hb=nextA.lerp(nextB,2d/3);
         }
         double run=nextB.subtract(nextA).horizontalDistance(),slope=(nextB.y-nextA.y)/run;
-        if(run<1.5||run>96||(s.kind()==StationSpan.Kind.CANOPY?Math.abs(slope)>.50:slope<.10||slope>.80))
+        if(run<1.5||run>96||(s.kind().curved()?Math.abs(slope)>s.kind().maxGrade():slope<.10||slope>.80))
             throw new IllegalArgumentException("跨度或坡度超出铺设范围");
         return new StationSpan(s.kind(),s.control(),nextA,nextB,ha,hb,s.model(),s.reverse(),s.halfWidth(),s.cant()+(end?0:cant),s.nodeA(),s.nodeB(),s.cantB()+(end?cant:0));
     }
@@ -59,8 +59,8 @@ public record StationAdjust(BlockPos node,BlockPos connection,int original,boole
             var changed=new java.util.ArrayList<StationSpan>();
             for(var link:data.stations.links(node)){
                 boolean atEnd=link.nodeB().equals(node);
-                int turn=link.kind()==StationSpan.Kind.CANOPY?axes:0;
-                double gradient=link.kind()==StationSpan.Kind.CANOPY?grade:0;
+                int turn=link.kind().curved()?axes:0;
+                double gradient=link.kind().curved()?grade:0;
                 var local=new StationAdjust(node,link.control(),0,atEnd,turn,gradient,cant,delta.y,delta.x,delta.z);
                 var span=link.equals(old)?primary:local.geometry(link);
                 span=span.withNodes(span.control(),atEnd?span.nodeA():dest,atEnd?dest:span.nodeB());

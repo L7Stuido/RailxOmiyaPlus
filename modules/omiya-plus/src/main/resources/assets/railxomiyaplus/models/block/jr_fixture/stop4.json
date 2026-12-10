@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"stop4","textures":{"particle":"railxomiyaplus:fixture/stop4/body","body":"railxomiyaplus:fixture/stop4/body","stop4_north":"railxomiyaplus:fixture/stop4/stop4_north"}}

@@ -154,7 +154,7 @@ public final class StationBenchmark {
         if(source==15 && below>=12){System.out.println("STATION_LIGHT_PASS source="+source+" below2="+below);lightChecked=true;}
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
-        var mc=Minecraft.getInstance();if(Boolean.getBoolean("omiya.stationShadow")||Boolean.getBoolean("omiya.lampView")||Boolean.getBoolean("omiya.stationRide")||started||mc.player==null||mc.getSingleplayerServer()==null)return;
+        var mc=Minecraft.getInstance();if(Boolean.getBoolean("omiya.fixtureLoad")||Boolean.getBoolean("omiya.fixtureCheck")||Boolean.getBoolean("omiya.fenceLoad")||Boolean.getBoolean("omiya.fenceCheck")||Boolean.getBoolean("omiya.boards")||Boolean.getBoolean("omiya.stationShadow")||Boolean.getBoolean("omiya.lampView")||Boolean.getBoolean("omiya.stationRide")||started||mc.player==null||mc.getSingleplayerServer()==null)return;
         started=true;mc.options.pauseOnLostFocus=false;mc.options.hideGui=true;mc.options.enableVsync().set(false);mc.options.framerateLimit().set(260);
         var server=mc.getSingleplayerServer();var id=mc.player.getUUID();server.execute(()->yard(server.getPlayerList().getPlayer(id)));
     }

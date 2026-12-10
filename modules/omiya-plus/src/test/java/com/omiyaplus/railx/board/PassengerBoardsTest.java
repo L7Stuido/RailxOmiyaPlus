@@ -1,0 +1,48 @@
+package com.omiyaplus.railx.board;
+
+import static org.junit.jupiter.api.Assertions.*;
+import com.google.gson.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
+class PassengerBoardsTest {
+    private static final SignalsReader.Choice station=new SignalsReader.Choice("S","始発",List.of(
+        new SignalsReader.Choice("1","1番線",List.of()),new SignalsReader.Choice("2","2番線",List.of())));
+    private static JsonObject json(String s){return JsonParser.parseString(s).getAsJsonObject();}
+    private static JsonObject route(String dest){return json("""
+        {"id":"line","published":true,"steps":[{"action":"ORIGIN","stationId":"S","trackId":"1","station":"始発","departureOffsetSeconds":180},
+        {"action":"PASS","station":"通過駅"},{"action":"STOP","station":"中間駅"},{"action":"TERMINATE","station":"DEST"}]}
+        """.replace("DEST",dest));}
+    private static JsonObject data(){return json("{seconds:86000, routes:[], previousPublications:[], services:[], runs:[]}");}
+    private static JsonObject run(JsonObject route,String id){
+        var r=json("{service:'a',trainNumber:'134M',state:'MANUAL',departure:86300,step:0,arrived:-1}");
+        r.add("route",route);r.addProperty("id",id);return r;
+    }
+    @Test void midnightUsesPublishedRevisionAndOperatingDay(){
+        var d=data();var draft=route("草稿");draft.addProperty("published",false);
+        d.getAsJsonArray("routes").add(draft);d.getAsJsonArray("previousPublications").add(route("東京"));
+        d.getAsJsonArray("services").add(json("{id:'a',route:'line',trainNumber:'134M',departureSecond:86300,daily:true,effectiveDay:0,operatingDays:1}"));
+        var snap=new PublishedBoards(d).station(station,Map.of(),Map.of());var feed=BoardFeed.passenger(snap,"1",false);
+        assertEquals(1,feed.rows().size());assertEquals("24:01",feed.rows().getFirst().time());
+        assertEquals("東京",feed.rows().getFirst().destination());assertEquals("中間駅・東京",feed.rows().getFirst().via());
+    }
+    @Test void changedTrackPassingAndActualDeparture(){
+        var d=data();var r=run(route("東京"),"stop");d.getAsJsonArray("runs").add(r);
+        var passRoute=route("大阪");passRoute.getAsJsonArray("steps").get(0).getAsJsonObject().addProperty("action","PASS");
+        var pass=run(passRoute,"pass");d.getAsJsonArray("runs").add(pass);
+        var routes=Map.of("stop",new PublishedBoards.Arrival("2",false),"pass",new PublishedBoards.Arrival("1",true));
+        var pub=new PublishedBoards(d);var snap=pub.station(station,Map.of(),routes);
+        assertTrue(BoardFeed.passenger(snap,"1",false).notice().contains("通過"));assertTrue(BoardFeed.passenger(snap,"1",false).rows().isEmpty());
+        assertEquals("2番線",BoardFeed.passenger(snap,"",true).rows().getFirst().platform());
+        assertTrue(BoardFeed.passenger(snap,"2",false).notice().contains("変更"));
+        assertTrue(BoardFeed.passenger(pub.station(station,Map.of(),Map.of("stop",new PublishedBoards.Arrival("2",true))),"2",false).notice().contains("まもなく"));
+        r.addProperty("arrived",86500);assertEquals(1,BoardFeed.passenger(new PublishedBoards(d).station(station,Map.of(),routes),"2",false).rows().size());
+        r.addProperty("step",1);assertTrue(BoardFeed.passenger(new PublishedBoards(d).station(station,Map.of(),routes),"2",false).rows().isEmpty());
+    }
+    @Test void allDirectedHeadingsAndIndependentFacesSurviveSerialization(){
+        for(int i=-1;i<=256;i++){
+            var d=BoardDesign.initial(i);assertEquals(d,BoardDesign.parse(d.json()));assertEquals(Math.floorMod(i,256),d.heading());
+            assertNotEquals(d.front().getFirst().symbol(),d.back().getFirst().symbol());
+        }
+    }
+}

@@ -1,0 +1,186 @@
+package com.omiyaplus.railx.board.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.omiyaplus.railx.board.*;
+import com.omiyaplus.railx.platform.door.DoorAssets;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
+
+final class BoardFaces {
+    private record Key(int panel,int width,BoardDesign.Kind kind,List<BoardDesign.Tile> tiles,List<BoardDesign.Row> rows,String notice,boolean en,boolean details){}
+    private static final class Cached {
+        final ResourceLocation texture;
+        long lastFrame;
+        Cached(ResourceLocation texture,long now){this.texture=texture;lastFrame=now;}
+    }
+    private static final Map<Key,Cached> faces=new LinkedHashMap<>(64,.75f,true);
+    private record Manual(List<BoardDesign.Row> platform,List<BoardDesign.Row> hall){}
+    private static final Map<BoardDesign,Manual> manual=new WeakHashMap<>();
+    private static final Map<String,Long> pending=new HashMap<>();
+    static Path folder(){return Minecraft.getInstance().gameDirectory.toPath().resolve("railxomiyaplus/signs");}
+    static void reset(){var tm=Minecraft.getInstance().getTextureManager();faces.values().forEach(c->tm.release(c.texture));faces.clear();pending.clear();manual.clear();FixtureArtwork.clear();}
+    static String importIcon(Path file,BlockPos pos)throws IOException{
+        if(Files.size(file)>BoardNetwork.MAX_ICON)throw new IOException("PNG 最大 24 KiB");
+        byte[] bytes=Files.readAllBytes(file); String hash=DoorAssets.hash(bytes);
+        if(!BoardNetwork.valid(bytes,hash)||ImageIO.read(new ByteArrayInputStream(bytes))==null)throw new IOException("PNG 须为 1 至 128 像素");
+        receive(new BoardNetwork.Icon(pos,hash,bytes));
+        PacketDistributor.sendToServer(new BoardNetwork.Icon(pos,hash,bytes));return hash;
+    }
+    static void receive(BoardNetwork.Icon icon){
+        if(!BoardNetwork.valid(icon.bytes(),icon.hash()))return;
+        try{var cache=folder().resolve("cache");Files.createDirectories(cache);Files.write(cache.resolve(icon.hash()+".png"),icon.bytes());reset();}
+        catch(IOException e){com.mojang.logging.LogUtils.getLogger().warn("Could not cache sign icon",e);}
+    }
+    static ResourceLocation face(BoardDesign design,BoardDesign.Kind kind,BoardFeed feed,boolean back,boolean en,BlockPos pos){
+        return face(design,kind,feed,back,en,pos,-1);
+    }
+    static ResourceLocation face(BoardDesign design,BoardDesign.Kind kind,BoardFeed feed,boolean back,boolean en,BlockPos pos,int panel){
+        boolean guide=kind==BoardDesign.Kind.GUIDE;
+        List<BoardDesign.Row> rows=feed.rows();
+        if(!guide&&!feed.linked()&&!design.manual().isEmpty()){
+            var ordered=manual.computeIfAbsent(design,d->{
+                var list=d.manual().stream().sorted(Comparator.comparing(BoardDesign.Row::time)).limit(6).toList();
+                return new Manual(list.subList(0,Math.min(2,list.size())),list);
+            });
+            rows=kind==BoardDesign.Kind.CONCOURSE?ordered.hall:ordered.platform;
+        }
+        if(panel>=0)rows=rows.subList(Math.min(rows.size(),panel*2),Math.min(rows.size(),panel*2+2));
+        var level=Minecraft.getInstance().level;
+        boolean details=kind==BoardDesign.Kind.PLATFORM && level!=null && level.getGameTime()%240>=160;
+        var key=new Key(panel,panel>=0?2:design.width(),kind,guide?(back?design.back():design.front()):List.of(),rows,feed.notice(),!guide&&en,details);
+        long now=System.nanoTime();var cached=faces.get(key);
+        if(cached!=null){cached.lastFrame=now;return cached.texture;}
+        int h=guide?64:kind==BoardDesign.Kind.CONCOURSE?149:38,w=guide?(int)Math.round((design.width()-.056)*64/.53):kind==BoardDesign.Kind.CONCOURSE?275:193;
+        var img=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);var g=img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        if(guide)guide(g,key.tiles,w,h,pos);else if(kind==BoardDesign.Kind.CONCOURSE)lcd(g,key,w,h);else led(g,key,w,h);g.dispose();
+        if(kind==BoardDesign.Kind.PLATFORM){img=dotMatrix(img);w=img.getWidth();h=img.getHeight();}
+        var nativeImage=new NativeImage(w,h,false);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){int c=img.getRGB(x,y);nativeImage.setPixelRGBA(x,y,(c&0xff00ff00)|((c>>16)&255)|((c&255)<<16));}
+        var tm=Minecraft.getInstance().getTextureManager();var id=tm.register("omiya_board",new DynamicTexture(nativeImage));faces.put(key,new Cached(id,now));
+        var it=faces.values().iterator();
+        while(faces.size()>64&&it.hasNext()){
+            var old=it.next();if(now-old.lastFrame<TimeUnit.SECONDS.toNanos(2))break;
+            tm.release(old.texture);it.remove();
+        }
+        return id;
+    }
+    private static void text(Graphics2D g,String s,int x,int y,int width,int size,Color color,boolean bold){
+        if(s.isEmpty()||width<2)return;
+        Font font=SignFonts.select(s,Fixture.Lettering.AUTO,bold?Font.BOLD:Font.PLAIN,size);
+        int measured=g.getFontMetrics(font).stringWidth(s);
+        if(measured>width)font=font.deriveFont(Math.max(5f,size*(float)width/measured));
+        g.setFont(font);g.setColor(color);SignFonts.draw(g,s,x,y);
+    }
+    private static void guide(Graphics2D g,List<BoardDesign.Tile> tiles,int w,int h,BlockPos pos){
+        var navy=new Color(34,48,58);g.setColor(new Color(236,235,222));g.fillRect(0,0,w,h);
+        int total=tiles.stream().mapToInt(BoardDesign.Tile::span).sum(),used=0;
+        for(var tile:tiles){
+            int x=3+(w-6)*used/total;used+=tile.span();int width=(w-6)*used/total+3-x;
+            var accent=Color.decode("#"+tile.color());var symbol=tile.symbol();String name=tile.ja();
+            if(symbol==BoardDesign.Symbol.SPACE)continue;
+            if(symbol==BoardDesign.Symbol.IMAGE){
+                var icon=icon(tile.image(),pos);
+                if(icon!=null){double z=Math.min((width-4d)/icon.getWidth(),(h-6d)/icon.getHeight());
+                    int iw=(int)(icon.getWidth()*z),ih=(int)(icon.getHeight()*z);g.drawImage(icon,x+(width-iw)/2,(h-ih)/2,iw,ih,null);}
+                continue;
+            }
+            if(symbol==BoardDesign.Symbol.LINE||symbol==BoardDesign.Symbol.PLATFORM){
+                g.setColor(symbol==BoardDesign.Symbol.LINE?accent:navy);g.fillRoundRect(x+2,8,width-4,45,8,8);
+                text(g,name.isEmpty()?"1":name,x+6,40,width-12,29,Color.WHITE,true);continue;
+            }
+            if(symbol==BoardDesign.Symbol.EXIT){g.setColor(new Color(244,191,53));g.fillRect(x,0,width,h);if(name.isEmpty())name="出口";}
+            String mark=switch(symbol){
+                case LEFT->"←";case RIGHT->"→";case UP->"↑";case DOWN->"↓";case LIFT->"↕";case STAIRS->"階";case ACCESS->"♿";case WC->"WC";case CHANGE->"⇄";default->"";
+            };
+            if(!mark.isEmpty()&&name.isEmpty()){text(g,mark,x+3,47,width-6,42,navy,true);continue;}
+            if(!mark.isEmpty())name=mark+" "+name;
+            text(g,name,x+4,32,width-8,26,navy,true);text(g,tile.en(),x+4,50,width-8,13,navy,false);
+            if(symbol==BoardDesign.Symbol.TEXT){g.setColor(accent);g.fillRect(x+3,h-5,width-6,3);}
+        }
+    }
+    static BufferedImage icon(String id,BlockPos pos){
+        if(id.isEmpty())return null;
+        try{
+            if(id.indexOf(':')>=0){
+                var res=Minecraft.getInstance().getResourceManager().getResource(ResourceLocation.parse(id));
+                if(res.isPresent())try(var in=res.get().open()){return ImageIO.read(in);}
+            }else{
+                var file=folder().resolve("cache").resolve(id+".png");
+                if(Files.isRegularFile(file))return ImageIO.read(file.toFile());
+                long now=System.currentTimeMillis();
+                if(pos!=null&&now-pending.getOrDefault(id,0L)>5000){pending.put(id,now);PacketDistributor.sendToServer(new BoardNetwork.Icon(pos,id,new byte[0]));}
+            }
+        }catch(IOException|RuntimeException ignored){}
+        return null;
+    }
+    private static void displayText(Graphics2D g,String value,int x,int baseline,int width,int size,Color color){
+        if(value.isEmpty())return;
+        Font font=new Font("Dialog",Font.BOLD,size);
+        int measured=g.getFontMetrics(font).stringWidth(value);
+        if(measured>width)font=font.deriveFont(Math.max(5f,size*(float)width/measured));
+        g.setFont(font);g.setColor(color);g.drawString(value,x,baseline);
+    }
+    private static void led(Graphics2D g,Key k,int w,int h){
+        g.setColor(new Color(20,22,20));g.fillRect(0,0,w,h);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        var green=new Color(120,224,96);var amber=new Color(255,175,55);
+        for(int i=0;i<k.rows.size() && i<2;i++){
+            var r=k.rows.get(i);int y=15+18*i;
+            displayText(g,r.service(),2,y,64,16,green);
+            displayText(g,(r.nextDay()?"+":"")+r.time(),68,y,45,16,green);
+            displayText(g,k.en&&!r.english().isEmpty()?r.english():r.destination(),115,y,w-117,16,amber);
+        }
+        if(!k.notice.isBlank()||k.rows.isEmpty()){
+            String label=k.notice.isBlank()?(k.en?"No departures":"発車予定なし"):k.notice;
+            g.setColor(new Color(20,22,20));g.fillRect(0,18,w,20);
+            displayText(g,label,2,34,w-4,14,amber);
+        }else if(k.details || k.rows.size()==1){
+            var first=k.rows.getFirst();
+            String info=first.via().isBlank()?first.platform()+(first.cars()>0?"  "+first.cars()+"両":""):"停車駅 "+first.via();
+            if(!info.isBlank()){
+                g.setColor(new Color(20,22,20));g.fillRect(0,18,w,20);
+                displayText(g,info,2,34,w-4,14,amber);
+            }
+        }
+    }
+    static BufferedImage dotMatrix(BufferedImage cells){
+        int w=cells.getWidth(),h=cells.getHeight();var out=new BufferedImage(w*3,h*3,BufferedImage.TYPE_INT_RGB);
+        var g=out.createGraphics();g.setColor(new Color(15,17,16));g.fillRect(0,0,w*3,h*3);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            g.setColor(new Color(cells.getRGB(x,y)));g.fillRect(x*3,y*3,2,2);
+        }
+        g.dispose();return out;
+    }
+    private static void lcd(Graphics2D g,Key k,int w,int h){
+        g.setColor(new Color(11,20,32));g.fillRect(0,0,w,h);
+        String heading=k.en?"Departures":"発車ご案内";
+        if(!k.rows.isEmpty() && !k.rows.getFirst().service().isBlank()){
+            String service=k.rows.getFirst().service();
+            if(k.rows.stream().allMatch(row->row.service().equals(service)))heading=service;
+        }
+        displayText(g,heading,10,22,w-20,19,Color.WHITE);
+        for(int i=0;i<2;i++){int y=31+i*45;
+            g.setColor(new Color(32,56,87));g.fillRect(8,y,w-16,38);
+            g.setColor(new Color(54,119,88));g.fillRect(8,y,10,38);
+            if(i>=k.rows.size())continue;
+            var r=k.rows.get(i);displayText(g,(r.nextDay()?"+":"")+r.time(),23,y+27,61,22,Color.WHITE);
+            displayText(g,r.service(),91,y+15,94,12,new Color(186,219,224));
+            displayText(g,k.en&&!r.english().isBlank()?r.english():r.destination(),91,y+33,120,20,Color.WHITE);
+            displayText(g,r.platform()+(r.cars()>0?" "+r.cars()+"両":""),215,y+27,45,14,Color.WHITE);
+        }
+        String footer=k.notice.isBlank()&&!k.rows.isEmpty()?k.rows.getFirst().via():k.notice;
+        displayText(g,footer,9,h-7,w-18,15,new Color(223,228,213));
+    }
+}

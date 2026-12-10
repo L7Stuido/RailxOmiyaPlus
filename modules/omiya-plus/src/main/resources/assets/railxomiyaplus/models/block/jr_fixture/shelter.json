@@ -1,0 +1,1 @@
+{"parent":"minecraft:block/block","loader":"railxomiyaplus:jr_fixture","fixture":"shelter","textures":{"particle":"railxomiyaplus:fixture/shelter/body","body":"railxomiyaplus:fixture/shelter/body","shelter_north":"railxomiyaplus:fixture/shelter/shelter_north"}}

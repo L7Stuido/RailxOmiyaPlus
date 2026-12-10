@@ -42,7 +42,7 @@ public final class StationTool extends Item {
     }
     public static Vec3 endpoint(StationTool tool,Vec3 first,BlockHitResult hit,Level level,boolean fine,boolean subBlock){
         Vec3 last=pick(level,hit,subBlock);
-        if(tool.kind!=StationSpan.Kind.CANOPY&&!fine&&index(level).links(node(level,hit)).isEmpty()){
+        if(!tool.kind.curved()&&!fine&&index(level).links(node(level,hit)).isEmpty()){
             var d=last.subtract(first);Vec3 axis=axis(d,false);
             long units=Math.round(d.dot(axis)/((Math.abs(axis.x)>.1&&Math.abs(axis.z)>.1)?Math.sqrt(2):1));
             last=first.add(Math.round(axis.x)*units,d.y,Math.round(axis.z)*units);
