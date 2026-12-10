@@ -17,25 +17,17 @@ final class GuardMesh {
         return result;
     }
     static List<List<BladeMesh.Vertex>> build(GuardNetwork.Line line, List<List<BladeMesh.Vertex>> source) {
-        return build(line,source,source,List.of());
+        return build(line,source,source);
     }
 
-    static List<List<BladeMesh.Vertex>> buildWing(GuardNetwork.Line line,List<List<BladeMesh.Vertex>> steel,List<GuardNetwork.Interval> returns) {
-        var rust=checkRailMaterial(steel);
-        if(line.attachedTo()==null && line.attachedEnd()==null)return build(line,rust);
-        var running=new ArrayList<GuardNetwork.Interval>();
-        for(boolean end:new boolean[]{false,true}){
-            var target=end?line.attachedEnd():line.attachedTo();if(target==null)continue;
-            var seam=(end?line.points().getLast():line.points().getFirst()).center();
-            double station=target.route().project(seam).distance();
-            returns.stream().filter(i->i.track()==target && i.side()==target.bladeSide() && Math.abs(i.from()-station)<.01)
-                .min(Comparator.comparingDouble(GuardNetwork.Interval::to)).ifPresent(running::add);
-        }
-        return build(line,steel,rust,running);
+    static List<List<BladeMesh.Vertex>> buildWing(GuardNetwork.Line line, List<List<BladeMesh.Vertex>> steel) {
+        var rust = checkRailMaterial(steel);
+        if (line.attachedTo() == null && line.attachedEnd() == null) return build(line, rust);
+        return build(line, steel, rust);
     }
 
-    private static List<List<BladeMesh.Vertex>> build(GuardNetwork.Line line,List<List<BladeMesh.Vertex>> source,
-                                                       List<List<BladeMesh.Vertex>> rust,List<GuardNetwork.Interval> running) {
+    private static List<List<BladeMesh.Vertex>> build(GuardNetwork.Line line, List<List<BladeMesh.Vertex>> source,
+                                                      List<List<BladeMesh.Vertex>> rust) {
         double min=source.stream().flatMap(List::stream).mapToDouble(v->v.position().z).min().orElse(0)+.001;
         double max=source.stream().flatMap(List::stream).mapToDouble(v->v.position().z).max().orElse(0)-.001;
         if(max-min<.01)return List.of();
@@ -51,12 +43,11 @@ final class GuardMesh {
             double span=a.center().distanceTo(b.center());
             if (span < 1e-8) continue;
             double end=station+span;
-            var bands=new ArrayList<Band>(4);
+            var bands=new ArrayList<Band>(2);
             if(rust!=source){
                 var center=a.center().lerp(b.center(),.5);
                 addBand(bands,line.attachedTo(),center);
                 addBand(bands,line.attachedEnd(),center);
-                for(var interval:running)addReturn(bands,interval,center);
             }
             for (long tile=(long)Math.floor(station/pitch); tile*pitch < end-1e-9; tile++) {
                 double tileStart=tile*pitch;
@@ -102,17 +93,6 @@ final class GuardMesh {
         var rail=track.route().rail(f.distance(),track.bladeSide());
         if(f.distance()<0 || f.distance()>track.limit() || rail.distanceToSqr(point)>1)return;
         bands.add(new Band(rail.add(0,3/16d,0),f.right(),track.width()));
-    }
-    private static void addReturn(List<Band> bands,GuardNetwork.Interval interval,Vec3 point){
-        // In the gap cut out of the stock rail, the wing itself carries the wheel
-        // until the V takes over. Measure this wearing length along the running route.
-        var t=interval.track();
-        var f=t.route().project(point);
-        if(f.distance()<interval.from()-.5 || f.distance()>interval.to()+.5)return;
-        if(t.route().rail(f.distance(),interval.side()).distanceTo(point)>2*t.width()+t.gap()+.20)return;
-        double half=(interval.to()-interval.from())*.5;
-        var middle=f.center().add(f.forward().scale(interval.from()+half-f.distance())).add(0,3/16d,0);
-        bands.add(new Band(middle,f.forward(),half));
     }
     // Partition both material copies at identical planes. A face can cross a whole
     // contact band even when none of its original corners lie inside it.

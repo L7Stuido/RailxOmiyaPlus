@@ -9,7 +9,7 @@ import java.util.zip.*;
 
 /** Worker-owned, content-addressed component cache. No worlds, graph edges or animations are retained. */
 final class TurnoutGeometryCache {
-    static final int VERSION=23, MAX_ENTRY=48*1024*1024;
+    static final int VERSION=24, MAX_ENTRY=48*1024*1024;
     static final long MEMORY_LIMIT=64L*1024*1024, DISK_LIMIT=256L*1024*1024;
     private final LinkedHashMap<String,byte[]> memory=new LinkedHashMap<>(16,.75f,true);
     private final Path directory;

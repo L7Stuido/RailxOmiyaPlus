@@ -55,21 +55,23 @@ class WingTreadTest {
 
     @Test void onlyTheRunningStripKeepsItsSpriteOnAPartiallyOverlappingWing() {
         var line=new GuardNetwork.Line(track,1,List.of(point(2,0),point(3,.08),point(4,.08),point(5,.28)),false,track);
-        var mesh=GuardMesh.buildWing(line,STEEL,List.of());
+        var mesh=GuardMesh.buildWing(line,STEEL);
         check(mesh,3.3,.04,TOP);
         check(mesh,3.3,.12,SIDE);
     }
 
-    @Test void theWingCarriesTheTreadUntilTheFrogTakesOverInEitherDirection() {
+    @Test void bothEndsLoseTheirPolishAsTheWingLeavesTheRunningStrip() {
         var points=List.of(point(2,0),point(3,.24),point(4,.24),point(5,.24),point(6,.24));
-        var interval=new GuardNetwork.Interval(track,1,2,4.43);
         for(boolean reverse:new boolean[]{false,true}){
             var line=new GuardNetwork.Line(track,1,reverse?points.reversed():points,false,reverse?null:track,reverse?track:null);
-            var mesh=GuardMesh.buildWing(line,STEEL,List.of(interval));
-            check(mesh,4.42,.24,TOP);
-            check(mesh,4.44,.24,SIDE);
+            var mesh=GuardMesh.buildWing(line,STEEL);
+            check(mesh,2.2,.04,TOP);
+            check(mesh,2.5,.06,TOP);
+            check(mesh,2.5,.14,SIDE);
+            check(mesh,2.9,.20,SIDE);
+            check(mesh,4.42,.24,SIDE);
         }
         var detached=new GuardNetwork.Line(track,1,points,false,null);
-        check(GuardMesh.buildWing(detached,STEEL,List.of(interval)),3.5,.24,SIDE);
+        check(GuardMesh.buildWing(detached,STEEL),2.2,.04,SIDE);
     }
 }
