@@ -18,6 +18,34 @@ class PassengerBoardsTest {
         var r=json("{service:'a',trainNumber:'134M',state:'MANUAL',departure:86300,step:0,arrived:-1}");
         r.add("route",route);r.addProperty("id",id);return r;
     }
+    @Test void fixedDirectionRequiresPublishedTerminiAndKeepsBranchesAmbiguous(){
+        var d=data();var published=route("東京");
+        d.getAsJsonArray("previousPublications").add(published);
+        var draft=route("草稿");draft.addProperty("published",false);d.getAsJsonArray("routes").add(draft);
+        var key=new StationSignData.Platform("S","1");
+        assertEquals(Set.of("東京"),StationSignData.destinations(d,Map.of()).get(key));
+        var branch=route("横浜");branch.addProperty("id","branch");d.getAsJsonArray("routes").add(branch);
+        assertEquals(Set.of("東京","横浜"),StationSignData.destinations(d,Map.of()).get(key));
+        branch.getAsJsonArray("steps").add(json("{action:'LOOP',loopTo:0}"));
+        assertEquals(Set.of("東京",""),StationSignData.destinations(d,Map.of()).get(key));
+    }
+    @Test void automaticArtKeepsHandwrittenFieldsImagesAndLegacyOptIn(){
+        var data=new StationSignData("s","熱海","t","2","東海道線","EF672A","東京");
+        var art=new Fixture.Art(Map.of(0,"手書き",4,"原名",7,""),"",Map.of(),Set.of(),"ABCD12");
+        var image=new Fixture.Art(Map.of(),"a".repeat(64));
+        var raw=Fixture.Placement.ZERO.withPanels(Map.of("station_north",art,"station_south",image),true);
+        var result=data.overlay("station-post",raw);
+        assertEquals("手書き",result.panels().get("station_north").fields().get(0));
+        assertEquals("",result.panels().get("station_north").fields().get(7));
+        assertEquals("ABCD12",result.panels().get("station_north").lineColor());
+        assertEquals(image,result.panels().get("station_south"));
+        assertEquals(3,raw.panels().get("station_north").fields().size());
+        assertSame(Fixture.Placement.ZERO,data.overlay("station",Fixture.Placement.ZERO));
+        assertEquals(raw,Fixture.Placement.parse(BoardDesign.JSON.toJson(raw)));
+        var fields=Fixture.mesh("station-post").slots();
+        assertTrue(fields.get("station_north").get(4).x()<fields.get("station_north").get(5).x());
+        assertTrue(fields.get("station_south").get(4).x()>fields.get("station_south").get(5).x());
+    }
     @Test void midnightUsesPublishedRevisionAndOperatingDay(){
         var d=data();var draft=route("草稿");draft.addProperty("published",false);
         d.getAsJsonArray("routes").add(draft);d.getAsJsonArray("previousPublications").add(route("東京"));

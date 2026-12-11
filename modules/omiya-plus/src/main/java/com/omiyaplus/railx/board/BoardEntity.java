@@ -13,6 +13,31 @@ public final class BoardEntity extends BlockEntity {
     private int revision;
     private String lastAnnouncement="";
     private Fixture.Placement placement=Fixture.Placement.ZERO;
+    private StationSignData signData=StationSignData.EMPTY;
+    private Fixture.Placement displayPlacement=placement;
+    public Fixture.Placement displayPlacement(){return displayPlacement;}
+    public StationSignData signData(){return signData;}
+    private BoardDesign displayedDesign=design;
+    public BoardDesign displayDesign(BoardDesign source){
+        return source==design?displayedDesign:resolveBinding(source);
+    }
+    private BoardDesign resolveBinding(BoardDesign source){
+        if(!placement.followSignals() || signData.stationId().isEmpty() || !source.manual().isEmpty() && source.station().isEmpty())return source;
+        if(!source.station().isEmpty() && !source.station().equals(signData.stationId()))return source;
+        String track=source.track().isEmpty()?signData.trackId():source.track();
+        return source.station().equals(signData.stationId()) && source.track().equals(track)?source:source.bind(signData.stationId(),track);
+    }
+    private boolean resolveSign(ServerLevel level, boolean edited){
+        var next=placement.followSignals() && StationSignData.supports(fixture())
+            ?SignalsReader.signAt(level,worldPosition,placement,design):StationSignData.EMPTY;
+        boolean changed=!next.equals(signData);
+        if(!changed && !edited)return false;
+        signData=next;
+        displayPlacement=next.overlay(fixture(),placement);
+        displayedDesign=resolveBinding(design);
+        return changed;
+    }
+    public void refreshSign(ServerLevel level){if(resolveSign(level,false))sync();}
     private boolean open;
     private float startPhase;
     private long phaseTick=Long.MIN_VALUE;
@@ -32,7 +57,7 @@ public final class BoardEntity extends BlockEntity {
     public Fixture.Placement placement(){return placement;}
     public boolean isOpen(){return open;}
     public void setOpen(boolean value){if(open!=value){open=value;changedFixture();}}
-    public void placeFixture(Fixture.Placement value){value.validate(fixture());placement=value;revision++;changedFixture();}
+    public void placeFixture(Fixture.Placement value){value.validate(fixture());placement=value;if(level instanceof ServerLevel s)resolveSign(s,true);revision++;changedFixture();}
     public void refreshShape(){
         outline=null;
         FixtureCollisions.update(this);
@@ -66,12 +91,13 @@ public final class BoardEntity extends BlockEntity {
             catch(java.io.IOException|IllegalArgumentException e){com.mojang.logging.LogUtils.getLogger().warn("Could not load gate model {}",id,e);}
         }
         FixtureCollisions.update(this);
+        if(level instanceof ServerLevel s && placement.followSignals())refreshSign(s);
         if(level!=null && level.isClientSide)rebuildModel();
     }
     @Override public void setRemoved(){FixtureCollisions.remove(this);super.setRemoved();}
     @Override public void onChunkUnloaded(){FixtureCollisions.remove(this);super.onChunkUnloaded();}
     @Override public net.neoforged.neoforge.client.model.data.ModelData getModelData(){
-        return net.neoforged.neoforge.client.model.data.ModelData.of(FixtureState.PROPERTY,new FixtureState(design.heading(),design.width(),design.mount(),placement,open,editing));
+        return net.neoforged.neoforge.client.model.data.ModelData.of(FixtureState.PROPERTY,new FixtureState(design.heading(),design.width(),design.mount(),displayPlacement,open,editing));
     }
     public BoardEntity(BlockPos pos,BlockState state){super(BoardContent.ENTITY.get(),pos,state);}
     public BoardDesign design(){return design;}
@@ -84,7 +110,7 @@ public final class BoardEntity extends BlockEntity {
     public void applyDesignAndPlacement(BoardDesign value,Fixture.Placement next){
         next.validate(fixture());placement=next;
         design=value;outline=null;FixtureCollisions.update(this);revision++;setChanged();feed=BoardFeed.MANUAL;
-        if(level instanceof ServerLevel s){if(kind()!=BoardDesign.Kind.GUIDE)feed=SignalsReader.feed(s,design,kind()==BoardDesign.Kind.CONCOURSE); sync();}
+        if(level instanceof ServerLevel s){resolveSign(s,true);if(kind()!=BoardDesign.Kind.GUIDE)feed=SignalsReader.feed(s,displayDesign(design),kind()==BoardDesign.Kind.CONCOURSE); sync();}
     }
     public void senseGate(ServerLevel level){
         var m=Fixture.transform(fixture(),design,placement);
@@ -120,8 +146,8 @@ public final class BoardEntity extends BlockEntity {
         if(!message.isBlank())for(var p:level.players())if(p.distanceToSqr(at)<24*24)p.displayClientMessage(net.minecraft.network.chat.Component.literal(message),true);
     }
     public void refresh(ServerLevel level){
-        if(design.station().isEmpty())return;
-        var next=SignalsReader.feed(level,design,kind()==BoardDesign.Kind.CONCOURSE);
+        var source=displayDesign(design);
+        var next=source.station().isEmpty()?BoardFeed.MANUAL:SignalsReader.feed(level,source,kind()==BoardDesign.Kind.CONCOURSE);
         if(!next.equals(feed)){
             if(fixture().equals("speaker") && !next.notice().isBlank() && !next.notice().equals(lastAnnouncement))announce(level,next.notice());
             lastAnnouncement=next.notice();setChanged();feed=next;sync();
@@ -130,17 +156,20 @@ public final class BoardEntity extends BlockEntity {
     private void sync(){level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);}
     @Override protected void saveAdditional(CompoundTag n,HolderLookup.Provider p){super.saveAdditional(n,p);n.putString("Design",design.json());n.putInt("Revision",revision);n.putString("FixturePlacement",BoardDesign.JSON.toJson(placement));n.putBoolean("FixtureOpen",open);if(!lastAnnouncement.isEmpty())n.putString("LastAnnouncement",lastAnnouncement);}
     @Override protected void loadAdditional(CompoundTag n,HolderLookup.Provider p){
-        var oldState=new FixtureState(design.heading(),design.width(),design.mount(),placement,open);
+        var oldState=new FixtureState(design.heading(),design.width(),design.mount(),displayPlacement,open);
         super.loadAdditional(n,p);if(n.contains("Design")) design=BoardDesign.parse(n.getString("Design"));revision=n.getInt("Revision");
         placement=n.contains("FixturePlacement")?Fixture.Placement.parse(n.getString("FixturePlacement")):Fixture.Placement.ZERO;
+        signData=n.contains("StationSignData")?BoardDesign.JSON.fromJson(n.getString("StationSignData"),StationSignData.class):StationSignData.EMPTY;
+        displayPlacement=signData.overlay(fixture(),placement);
+        displayedDesign=resolveBinding(design);
         lastAnnouncement=n.getString("LastAnnouncement");
         boolean nextOpen=n.getBoolean("FixtureOpen");
         if(nextOpen!=open && level!=null){startPhase=gatePhase(0);phaseTick=level.getGameTime();}
         open=nextOpen;
-        var newState=new FixtureState(design.heading(),design.width(),design.mount(),placement,open);
+        var newState=new FixtureState(design.heading(),design.width(),design.mount(),displayPlacement,open);
         if(!newState.equals(oldState)){outline=null;if(level!=null && level.isClientSide){rebuildModel();FixtureCollisions.update(this);}}
         feed=n.contains("Display")?BoardDesign.JSON.fromJson(n.getString("Display"),BoardFeed.class):BoardFeed.MANUAL;
     }
-    @Override public CompoundTag getUpdateTag(HolderLookup.Provider p){var n=saveWithoutMetadata(p);n.putString("Display",BoardDesign.JSON.toJson(feed));return n;}
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider p){var n=saveWithoutMetadata(p);n.putString("StationSignData",BoardDesign.JSON.toJson(signData));n.putString("Display",BoardDesign.JSON.toJson(feed));return n;}
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
 }

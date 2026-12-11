@@ -38,13 +38,19 @@ public final class Fixture {
             if(!image.isEmpty()&&!image.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("无效图案");
         }
     }
-    public record Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel){
+    public record Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel,boolean followSignals){
+        public Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel){
+            this(x,y,z,pitch,yaw,roll,panels,width16,height16,gateModel,false);
+        }
+        public Placement withPanels(Map<String,Art> art,boolean follow){
+            return new Placement(x,y,z,pitch,yaw,roll,art,width16,height16,gateModel,follow);
+        }
         public Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels){
             this(x,y,z,pitch,yaw,roll,panels,0,0,"");
         }
         public boolean resized(){return width16!=0 || height16!=0;}
         public Placement at(int dx,int dy,int dz){
-            return new Placement(dx,dy,dz,pitch,yaw,roll,panels,width16,height16,gateModel);
+            return new Placement(dx,dy,dz,pitch,yaw,roll,panels,width16,height16,gateModel,followSignals);
         }
         public static final Placement ZERO=new Placement(0,0,0,0,0,0,Map.of());
         public Placement {

@@ -69,6 +69,9 @@ public record BoardDesign(int heading, int width, Mount mount, List<Tile> front,
         var back=new ArrayList<>(front); back.set(0,Tile.of(Symbol.RIGHT,"","",1));
         return new BoardDesign(heading,3,Mount.HANGING,front,back,"","",List.of(),true);
     }
+    public BoardDesign bind(String stationId, String trackId){
+        return new BoardDesign(heading,width,mount,front,back,stationId,trackId,manual,bilingual,displayFonts);
+    }
     public BoardDesign rotate(int angle){return new BoardDesign(angle,width,mount,front,back,station,track,manual,bilingual,displayFonts);}
     public static BoardDesign parse(String json){
         if(json.length()>16384) throw new IllegalArgumentException("牌面数据过大");

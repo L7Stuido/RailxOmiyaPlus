@@ -32,18 +32,8 @@ public final class BoardBlock extends Block implements EntityBlock {
             // Facing the builder. Heading 0 has its front normal towards +Z.
             int heading=placer == null ? b.design().heading() : Math.round((180-placer.getYRot())/90f)*(BoardDesign.STEPS/4);
             var placement=b.placement();
-            if (Fixture.stationSign(fixture)) {
-                var name=SignalsReader.stationNameAt(server,pos);
-                if (name.isPresent()) {
-                    var panels=new java.util.HashMap<>(placement.panels());
-                    for (String slot : Fixture.mesh(fixture).slots().keySet()) {
-                        var art=panels.getOrDefault(slot,new Fixture.Art(java.util.Map.of(),""));
-                        if (art.image().isEmpty() && !art.fields().containsKey(0))
-                            panels.put(slot,Fixture.stationName(art,name.get()));
-                    }
-                    placement=new Fixture.Placement(placement.x(),placement.y(),placement.z(),placement.pitch(),placement.yaw(),placement.roll(),panels,placement.width16(),placement.height16(),placement.gateModel());
-                }
-            }
+            if (StationSignData.supports(fixture))
+                placement=placement.withPanels(placement.panels(),true);
             b.applyDesignAndPlacement(b.design().rotate(heading),placement);
         }
     }
@@ -79,7 +69,10 @@ public final class BoardBlock extends Block implements EntityBlock {
     @Override @Nullable public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level,BlockState s,BlockEntityType<T> type){
         if(!level.isClientSide && (fixture.equals("gate")||fixture.equals("wide-gate")) && type==BoardContent.ENTITY.get())
             return (l,pos,state,entity)->{if((l.getGameTime()+pos.asLong())%5==0)((BoardEntity)entity).senseGate((ServerLevel)l);};
-        if(level.isClientSide||kind==BoardDesign.Kind.GUIDE||type!=BoardContent.ENTITY.get())return null;
-        return (l,pos,state,entity)->{if(l.getGameTime()%20==0)((BoardEntity)entity).refresh((ServerLevel)l);};
+        if(level.isClientSide||kind==BoardDesign.Kind.GUIDE && !StationSignData.supports(fixture)||type!=BoardContent.ENTITY.get())return null;
+        return (l,pos,state,entity)->{var board=(BoardEntity)entity;
+            long tick=l.getGameTime()+pos.hashCode();
+            if(tick%100==0 && board.placement().followSignals())board.refreshSign((ServerLevel)l);
+            if(kind!=BoardDesign.Kind.GUIDE && tick%20==0)board.refresh((ServerLevel)l);};
     }
 }

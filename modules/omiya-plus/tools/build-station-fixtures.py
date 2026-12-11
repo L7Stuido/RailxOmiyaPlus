@@ -6,6 +6,45 @@ import math
 from pathlib import Path
 from PIL import Image
 
+def station_face(texdir, sid, fields):
+    """Store both faces' editable fields by track end. Reverse only the rear layout."""
+    artwork = Image.open(texdir / (sid + '.png')).convert('RGB')
+    blank = Image.open(texdir / (sid + '_blank.png')).convert('RGB')
+    w, h = artwork.size
+    # Badge outline and band use the same line colour, also on unedited baked faces.
+    for y in range(h):
+        for x in range(w):
+            if blank.getpixel((x, y)) == (21, 114, 170):
+                artwork.putpixel((x, y), (33, 116, 72))
+                blank.putpixel((x, y), (33, 116, 72))
+    if sid.endswith('_south'):
+        from PIL import ImageChops
+        top = round(h * .46)
+        region = (0, top, w, h)
+        result = artwork.copy()
+        blank.paste(blank.crop(region).transpose(Image.Transpose.FLIP_LEFT_RIGHT), region)
+        result.paste(blank.crop(region), region)
+        # Move the ink for each label to the opposite end without flipping its glyphs.
+        original = Image.open(texdir / (sid + '_blank.png')).convert('RGB')
+        diff = ImageChops.difference(artwork, original)
+        for i in (4, 5, 6, 7, 8):
+            f = fields[i]
+            x, y = int(w*f['x']), int(h*f['y'])
+            box = (x, y, x+math.ceil(w*f['w']), y+math.ceil(h*f['h']))
+            ink = diff.crop(box).getbbox()
+            if ink:
+                a, b, c, d = ink
+                rect = (x+a, y+b, x+c, y+d)
+                dest = rect[:2] if i == 7 else (w-rect[2], rect[1])
+                mask = diff.crop(rect).convert('L').point(lambda p: 255 if p else 0)
+                result.paste(artwork.crop(rect), dest, mask)
+            if i != 7:
+                fields[i] = {**f, 'x': round(1-f['x']-f['w'], 9),
+                             'align': 'right' if f['align']=='left' else 'left'}
+        artwork = result
+    artwork.save(texdir / (sid + '.png'))
+    blank.save(texdir / (sid + '_blank.png'))
+
 root = Path(__file__).resolve().parents[1]
 study = root / 'docs/jr-station-study'
 assets = root / 'src/main/resources/assets/railxomiyaplus'
@@ -41,7 +80,9 @@ for (key,m),name in zip(catalog.items(),names):
     for sid,slot in m['art'].items():
         atlas.crop(slot['uv']).save(texdir/(sid+'.png'))
         (texdir/(sid+'_blank.png')).write_bytes(base64.b64decode(slot['background'].split(',')[1]))
-        slots[sid]=slot['fields']
+        slots[sid]=list(slot['fields'])
+        if key in ('station','station-post'):
+            station_face(texdir, sid, slots[sid])
     faces=[]; boxes=[]
     for c,e in zip(m['cubes'],bb['elements']):
         pts=[rotated([e['to' if j&(1<<ax) else 'from'][ax] for ax in range(3)], e['origin'],e.get('rotation',[0,0,0])) for j in range(8)]

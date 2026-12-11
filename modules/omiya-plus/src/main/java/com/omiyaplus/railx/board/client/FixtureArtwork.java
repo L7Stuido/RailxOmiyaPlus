@@ -35,10 +35,11 @@ final class FixtureArtwork {
         if(original.isEmpty()||hex.isEmpty())return;
         int old=Integer.parseInt(original,16),color=Integer.parseInt(hex,16);
         for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
-            if((blank.getRGB(x,y)&0xffffff)!=old)continue;
+            int base=blank.getRGB(x,y)&0xffffff;
+            if(base!=old && !(Fixture.stationSign(key) && base==0x1572AA))continue;
             int p=image.getRGB(x,y);
             // Keep antialiased white lettering over the coloured strip.
-            float ink=Math.clamp(((p>>>16&255)-(old>>>16))/(float)(255-(old>>>16)),0,1);
+            float ink=Math.clamp(((p>>>16&255)-(base>>>16))/(float)(255-(base>>>16)),0,1);
             int rgb=0;
             for(int shift=0;shift<=16;shift+=8){
                 int channel=(color>>>shift)&255;
@@ -97,10 +98,11 @@ final class FixtureArtwork {
             var centerFont=font(art,7,text.get(7),boxes[7].height,fields.get(7));
             var ink=text.get(7).isBlank()?0:SignFonts.layout(g,text.get(7),centerFont).getBounds().getWidth();
             int half=(int)Math.ceil(Math.min(boxes[7].width/2d,ink/2+3));
-            int rightEdge=boxes[8].x+boxes[8].width;
-            boxes[6].width=mid-half-2-boxes[6].x;
+            int left=boxes[6].x<boxes[8].x?6:8, right=left==6?8:6;
+            int rightEdge=boxes[right].x+boxes[right].width;
+            boxes[left].width=mid-half-2-boxes[left].x;
             boxes[7].x=mid-half;boxes[7].width=2*half;
-            boxes[8].x=mid+half+2;boxes[8].width=rightEdge-boxes[8].x;
+            boxes[right].x=mid+half+2;boxes[right].width=rightEdge-boxes[right].x;
         }
         for(var entry:text.entrySet()){
             String value=entry.getValue();
@@ -178,8 +180,7 @@ final class FixtureArtwork {
             ResourceLocation tex;
             if(live){
                 int panel=slot.startsWith("lcd-")?'c'-slot.charAt(4):-1;
-                boolean sample=design.displayFonts().isEmpty() && design.manual().isEmpty() && design.station().isEmpty() && feed.rows().isEmpty() && feed.notice().isBlank();
-                tex=sample?texture(key,slot):BoardFaces.face(design,board.kind(),feed,false,en,board.getBlockPos(),panel);
+                tex=BoardFaces.face(board.displayDesign(design),board.kind(),feed,false,en,board.getBlockPos(),panel);
             }else tex=edit!=null?edited(new Key(key,slot,edit),board.getBlockPos()):texture(key,slot);
             var type=f.glass()?RenderType.entityTranslucent(tex):RenderType.entityCutoutNoCull(tex);
             var out=buffers.getBuffer(type);var part=Fixture.part(matrix,f.group(),board.gatePhase(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)));

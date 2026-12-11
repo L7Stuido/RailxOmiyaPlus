@@ -50,9 +50,13 @@ public final class BoardNetwork {
     }
     public static void open(ServerPlayer p,BlockPos pos){
         var b=editable(p,pos);if(b==null)return;
-        if (Fixture.stationSign(b.fixture())) {
-            var name=SignalsReader.stationNameAt(p.serverLevel(),pos);
-            PacketDistributor.sendToPlayer(p,new Open(pos,BoardDesign.JSON.toJson(name.orElse(""))));
+        if (StationSignData.supports(b.fixture()) && b.kind()==BoardDesign.Kind.GUIDE) {
+            var info=SignalsReader.signAt(p.serverLevel(),pos,b.placement(),b.design());
+            var zone=SignalsReader.catalog(p.serverLevel()).stream().filter(s->s.id().equals(info.stationId())).findFirst();
+            var packet=new com.google.gson.JsonObject();
+            packet.add("sign",BoardDesign.JSON.toJsonTree(info));
+            zone.ifPresent(s->packet.add("zone",BoardDesign.JSON.toJsonTree(s)));
+            PacketDistributor.sendToPlayer(p,new Open(pos,packet.toString()));
             return;
         }
         var catalog=b.kind()==BoardDesign.Kind.GUIDE?java.util.List.of():SignalsReader.catalog(p.serverLevel());

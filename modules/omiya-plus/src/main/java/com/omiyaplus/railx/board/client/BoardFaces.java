@@ -63,7 +63,7 @@ final class BoardFaces {
         if(panel>=0)rows=rows.subList(Math.min(rows.size(),panel*2),Math.min(rows.size(),panel*2+2));
         var level=Minecraft.getInstance().level;
         boolean details=kind==BoardDesign.Kind.PLATFORM && level!=null && level.getGameTime()%240>=160;
-        if(feed.rows().isEmpty() && design.station().isEmpty() && design.manual().isEmpty() && !design.displayFonts().isEmpty() && !guide){
+        if(feed.rows().isEmpty() && design.station().isEmpty() && design.manual().isEmpty() && !guide){
             var samples=kind==BoardDesign.Kind.PLATFORM?LED_SAMPLE:LCD_SAMPLE;
             rows=panel<0?samples:samples.subList(panel*2,panel*2+2);
         }
@@ -137,9 +137,9 @@ final class BoardFaces {
     }
     private static void displayText(Graphics2D g,String value,int x,int baseline,int width,int size,Color color,String typeface){
         if(value.isEmpty())return;
-        Font font=SignFonts.override(typeface,new Font("Dialog",Font.BOLD,size));
-        int measured=g.getFontMetrics(font).stringWidth(value);
-        if(measured>width)font=font.deriveFont(Math.max(5f,size*(float)width/measured));
+        Font font=SignFonts.screen(typeface,size);
+        float measured=SignFonts.layout(g,value,font).getAdvance();
+        if(measured>width)font=font.deriveFont(size*width/measured);
         g.setFont(font);g.setColor(color);SignFonts.draw(g,value,x,baseline);
     }
     private static void led(Graphics2D g,Key k,int w,int h){

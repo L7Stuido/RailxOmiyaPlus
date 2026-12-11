@@ -18,6 +18,8 @@ final class SignFonts {
     static {
         registerLocal(new Font[]{CN_BOLD,CN_LIGHT,JP});
         for(Font font:java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts())add(font);
+        for(String family : new String[]{"MS Gothic","MS Mincho"})
+            if(available.containsKey(family))imported.add(family);
         var dir=Minecraft.getInstance().gameDirectory.toPath().resolve("railxomiyaplus/fonts");
         if(java.nio.file.Files.isDirectory(dir))try(var paths=java.nio.file.Files.list(dir)){
             for(var path:paths.filter(p->p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).matches(".*[.](ttf|otf|ttc)")).sorted().toList()){
@@ -44,6 +46,10 @@ final class SignFonts {
         var dest=dir.resolve(java.util.HexFormat.of().formatHex(digest.digest())+"."+ext);
         if(!java.nio.file.Files.exists(dest))java.nio.file.Files.copy(file,dest);
         registerLocal(fonts);BoardFaces.reset();return fonts[0].getFontName(java.util.Locale.ENGLISH);
+    }
+    static Font screen(String selection,int size){
+        var base=available.getOrDefault("MS Gothic",JP).deriveFont((float)size);
+        return override(selection,base);
     }
     static Font override(String name,Font fallback){
         if(name==null||name.isEmpty())return fallback;
@@ -91,7 +97,10 @@ final class SignFonts {
         run.addAttribute(java.awt.font.TextAttribute.FONT,font);
         var fallback=new Font("Dialog",font.getStyle(),1).deriveFont(font.getSize2D());
         for(int i=0;i<text.length();){int cp=text.codePointAt(i),end=i+Character.charCount(cp);
-            if(!font.canDisplay(cp))run.addAttribute(java.awt.font.TextAttribute.FONT,fallback,i,end);
+            if(!font.canDisplay(cp)){
+                Font substitute=fallback.canDisplay(cp)?fallback:CN_BOLD.deriveFont(font.getSize2D());
+                run.addAttribute(java.awt.font.TextAttribute.FONT,substitute,i,end);
+            }
             i=end;
         }
         return new java.awt.font.TextLayout(run.getIterator(),g.getFontRenderContext());

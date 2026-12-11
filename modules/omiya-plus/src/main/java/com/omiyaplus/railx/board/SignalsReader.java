@@ -72,6 +72,94 @@ public final class SignalsReader {
             return Optional.empty();
         }
     }
+    private record SignKey(String dimension,String station,String track) {}
+    private static final Map<SignKey,StationSignData> signs = new HashMap<>();
+    private static Map<StationSignData.Platform,Set<String>> destinations;
+    private static MinecraftServer signServer;
+    private static long signEpoch = -1;
+
+    public static StationSignData signAt(ServerLevel level, net.minecraft.core.BlockPos pos, BoardDesign binding) {
+        return signAt(level,pos,Fixture.Placement.ZERO,binding);
+    }
+    public static StationSignData signAt(ServerLevel level, net.minecraft.core.BlockPos pos, Fixture.Placement placement, BoardDesign binding) {
+        if (!ready()) return StationSignData.EMPTY;
+        try {
+            var server = level.getServer();
+            long period = server.getTickCount()/100;
+            if (server != signServer || period != signEpoch) {
+                signs.clear();
+                destinations = null;
+                signServer = server;
+                signEpoch = period;
+            }
+            var data = get.invoke(null,server);
+            String dimension = level.dimension().location().toString();
+            Object zone = null;
+            if (!binding.station().isEmpty()) {
+                zone = getStation.invoke(data,UUID.fromString(binding.station()));
+                if (zone == null || !dimension.equals(string(zone,"dimension"))) return StationSignData.EMPTY;
+            } else {
+                for (var candidate : (Collection<?>) stations.invoke(data)) {
+                    if (!dimension.equals(string(candidate,"dimension"))) continue;
+                    if (contains == null) contains = candidate.getClass().getMethod("contains",double.class,double.class);
+                    if (!(boolean) contains.invoke(candidate,pos.getX()+.5+placement.x()/16d,pos.getZ()+.5+placement.z()/16d)) continue;
+                    if (zone != null) return StationSignData.EMPTY;
+                    zone = candidate;
+                }
+            }
+            if (zone == null) return StationSignData.EMPTY;
+            String id = string(zone,"id");
+            var key = new SignKey(dimension,id,binding.track());
+            var cached = signs.get(key);
+            if (cached != null) return cached;
+            String trackId = "", platform = "", lineName = "", color = "", towards = "";
+            var edges = new HashSet<>();
+            var tracks = (Collection<?>) field(zone,"tracks");
+            for (var track : tracks) {
+                boolean selected = tracks.size()==1 && binding.track().isEmpty() || string(track,"id").equals(binding.track());
+                if (selected) {
+                    trackId = string(track,"id");
+                    platform = label(string(track,"name"),96);
+                }
+                if (selected || binding.track().isEmpty()) edges.addAll((Collection<?>) field(track,"edgeIds"));
+            }
+            if (binding.track().isEmpty() && trackId.isEmpty())
+                for (var approach : (Collection<?>) field(zone,"approaches")) edges.add(field(approach,"edgeId"));
+            Object line = null;
+            for (var candidate : (Collection<?>) field(data,"lines")) {
+                if (Collections.disjoint(edges,(Collection<?>) field(candidate,"edgeIds"))) continue;
+                if (line != null) { line = null; break; }
+                line = candidate;
+            }
+            if (line != null) {
+                lineName = label(string(line,"name"),96);
+                String rgb = string(line,"color").replaceFirst("^#","");
+                if (rgb.matches("[0-9A-Fa-f]{6}")) color = rgb;
+            }
+            if (!trackId.isEmpty() && operations != null && snapshot != null) {
+                if (destinations == null) {
+                    var stationNames = new HashMap<String,String>();
+                    for (var s : (Collection<?>) stations.invoke(data)) stationNames.put(string(s,"id"),string(s,"name"));
+                    destinations = StationSignData.destinations((com.google.gson.JsonObject) snapshot.invoke(operations.invoke(null,server)),stationNames);
+                }
+                var candidates = new HashSet<>(destinations.getOrDefault(new StationSignData.Platform(id,trackId),Set.of()));
+                // Unassigned departures on a multi-track station cannot establish a track-specific direction.
+                var unassigned=destinations.getOrDefault(new StationSignData.Platform(id,""),Set.of());
+                if(tracks.size()==1 || !candidates.isEmpty())candidates.addAll(unassigned);
+                if (candidates.size()==1) towards = label(candidates.iterator().next(),94);
+            }
+            var result = new StationSignData(id,label(string(zone,"name"),96),trackId,platform,lineName,color,towards);
+            signs.put(key,result);
+            return result;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            warn(ex);
+            return StationSignData.EMPTY;
+        }
+    }
+    private static String label(String value,int limit) {
+        if (value.chars().anyMatch(Character::isISOControl)) return "";
+        return value.substring(0,Math.min(limit,value.length()));
+    }
     private static Choice choice(Object station)throws ReflectiveOperationException{
         var tracks=new ArrayList<Choice>();
         for(var t:(Collection<?>)field(station,"tracks")){

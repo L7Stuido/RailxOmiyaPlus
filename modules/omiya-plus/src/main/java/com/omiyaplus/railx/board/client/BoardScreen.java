@@ -55,7 +55,10 @@ public final class BoardScreen extends FixtureScreen {
     }
     private boolean guide(){return board.fixture().isEmpty();}
     private List<BoardDesign.Tile> face(){return reverse?back:front;}
-    private SignalsReader.Choice selected(){return catalog.stream().filter(s->s.id().equals(station)).findFirst().orElse(null);}
+    private String activeStation(){
+        return station.isEmpty() && followSignals && rows.isEmpty()?board.signData().stationId():station;
+    }
+    private SignalsReader.Choice selected(){return catalog.stream().filter(s->s.id().equals(activeStation())).findFirst().orElse(null);}
     @Override void contentPanel(int x,int y,int w){
         if(!picker.isEmpty()){choices(x,y,w);return;}
         String[] tabs={guide()?"图块":"班次","属性","模板"};
@@ -76,7 +79,7 @@ public final class BoardScreen extends FixtureScreen {
                 var st=selected();
                 button(x,y,w,st!=null?"OS  "+st.name():station.isEmpty()?"数据源　手动输入":"OS 车站离线",NORMAL,()->open("车站"));y+=20;
                 if(st!=null && board.kind()==BoardDesign.Kind.PLATFORM){
-                    String name=st.tracks().stream().filter(t->track.equals(t.id())).map(SignalsReader.Choice::name).findFirst().orElse("选择番线");
+                    String name=st.tracks().stream().filter(t->(track.isEmpty() && followSignals?board.signData().trackId():track).equals(t.id())).map(SignalsReader.Choice::name).findFirst().orElse("选择番线");
                     button(x,y,w,"番线　"+name,NORMAL,()->open("番线"));y+=20;
                 }
                 button(x,y,w,bilingual?"日英轮播　开":"日英轮播　关",NORMAL,()->bilingual=!bilingual);
@@ -90,10 +93,10 @@ public final class BoardScreen extends FixtureScreen {
             button(x+2*part,y,w-2*part,"本面应用到双面",NORMAL,()->{var target=reverse?front:back;target.clear();target.addAll(face());status="已复制到另一面，应用后保存";});
             y+=20;
         }
-        var shown=station.isEmpty()?rows:board.feed().rows();
+        var shown=activeStation().isEmpty()?rows:board.feed().rows();
         int size=guide()?face().size():shown.size();
         index=Math.clamp(index,0,Math.max(0,size-1));
-        boolean writable=guide()||station.isEmpty();int listW=w-(writable?42:0);
+        boolean writable=guide()||activeStation().isEmpty();int listW=w-(writable?42:0);
         String title=size==0?(guide()?"尚无图块":"尚无班次"):guide()?SYMBOLS[face().get(index).symbol().ordinal()]+" "+face().get(index).ja():shown.get(index).time()+" "+shown.get(index).destination();
         button(x,y,listW,title+"　▾",NORMAL,()->open("条目"));
         if(writable){
@@ -103,7 +106,7 @@ public final class BoardScreen extends FixtureScreen {
         y+=21;
         if(size==0){label(x,y+3,writable?"用 + 添加第一项":"等待 OS 发车数据");return;}
         if(guide())tile(x,y,w);
-        else if(station.isEmpty())row(x,y,w);
+        else if(activeStation().isEmpty())row(x,y,w);
         else{var row=shown.get(index);label(x,y+4,row.service()+"  "+row.platform());label(x,y+20,row.via());}
     }
     private void tile(int x,int y,int w){
@@ -148,9 +151,11 @@ public final class BoardScreen extends FixtureScreen {
         List<String> names=new ArrayList<>();List<SignalsReader.Choice> options=new ArrayList<>();
         switch(picker){
             case "图块类型"->names.addAll(List.of(SYMBOLS));
-            case "车站"->{options.add(new SignalsReader.Choice("","手动输入",List.of()));options.addAll(catalog);}
+            case "车站"->{options.add(new SignalsReader.Choice("","手动输入",List.of()));
+                if(StationSignData.supports(board.fixture()))options.add(new SignalsReader.Choice("auto","自动识别站界",List.of()));
+                options.addAll(catalog);}
             case "番线"->{if(selected()!=null)options.addAll(selected().tracks());}
-            default->{if(guide())face().forEach(t->names.add(SYMBOLS[t.symbol().ordinal()]+" "+t.ja()));else (station.isEmpty()?rows:board.feed().rows()).forEach(r->names.add(r.time()+" "+r.destination()));}
+            default->{if(guide())face().forEach(t->names.add(SYMBOLS[t.symbol().ordinal()]+" "+t.ja()));else (activeStation().isEmpty()?rows:board.feed().rows()).forEach(r->names.add(r.time()+" "+r.destination()));}
         }
         options.forEach(o->names.add(o.name()));
         int limit=Math.max(1,(bottom-58-y)/18);choicePage=Math.min(choicePage,Math.max(0,(names.size()-1)/limit));
@@ -158,7 +163,9 @@ public final class BoardScreen extends FixtureScreen {
             int choice=i;button(x,y,w,names.get(i),LIST,()->{
                 switch(picker){
                     case "图块类型"->{var a=face().get(index);update(BoardDesign.Symbol.values()[choice],a.ja(),a.en(),a.color(),a.span(),a.image(),a.light());}
-                    case "车站"->{var o=options.get(choice);station=o.id();track=o.tracks().isEmpty()?"":o.tracks().getFirst().id();index=0;}
+                    case "车站"->{var o=options.get(choice);if(o.id().equals("auto")||o.id().isEmpty()){
+                            followSignals=o.id().equals("auto");station="";track="";
+                        }else{station=o.id();track=o.tracks().size()==1?o.tracks().getFirst().id():"";}index=0;}
                     case "番线"->track=options.get(choice).id();
                     default->index=choice;
                 }

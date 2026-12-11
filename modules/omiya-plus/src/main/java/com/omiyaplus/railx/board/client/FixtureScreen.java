@@ -20,7 +20,10 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
     }
     public double yawRadians(){return (design().heading()+axes[4])*Math.PI/128+(board.fixture().isEmpty()?0:Math.PI);}
     final BoardEntity board;
-    private final String zoneName;
+    boolean followSignals;
+    private final StationSignData suggested;
+    private final SignalsReader.Choice zone;
+    private BoardDesign staticDesign;
     final FixtureGizmo gizmo=new FixtureGizmo();
     final int[] axes;
     boolean rotate;
@@ -40,7 +43,7 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
     String currentFont(int target){return art().typefaces().getOrDefault(field,"");}
     void changeFont(int target,String name){
         var a=art();var fonts=new HashMap<>(a.typefaces());if(name.isEmpty())fonts.remove(field);else fonts.put(field,name);
-        var values=new HashMap<>(a.fields());values.putIfAbsent(field,Fixture.mesh(board.fixture()).slots().get(sid()).get(field).text());
+        var values=new HashMap<>(a.fields());if(!followSignals)values.putIfAbsent(field,Fixture.mesh(board.fixture()).slots().get(sid()).get(field).text());
         panels.put(sid(),new Fixture.Art(values,a.image(),a.fonts(),a.light(),a.lineColor(),fonts));
     }
     private void fontPanel(int x,int y,int w){
@@ -66,13 +69,16 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
     private record Caption(int x,int y,String text){}
     public FixtureScreen(BoardEntity board,String catalog){
         super(board.getBlockState().getBlock().getName());this.board=board;revision=board.revision();
-        var payload=Fixture.stationSign(board.fixture()) ? com.google.gson.JsonParser.parseString(catalog) : null;
-        zoneName=payload!=null && payload.isJsonPrimitive()?payload.getAsString():"";
+        var payload=com.google.gson.JsonParser.parseString(catalog);
+        var obj=payload.isJsonObject()?payload.getAsJsonObject():new com.google.gson.JsonObject();
+        suggested=obj.has("sign")?BoardDesign.JSON.fromJson(obj.get("sign"),StationSignData.class):board.signData();
+        zone=obj.has("zone")?BoardDesign.JSON.fromJson(obj.get("zone"),SignalsReader.Choice.class):null;
+        followSignals=board.placement().followSignals();staticDesign=board.design();
         var p=board.placement();width16=p.width16();height16=p.height16();gateModel=p.gateModel();panels=new HashMap<>(p.panels());axes=new int[]{p.x(),p.y(),p.z(),p.pitch(),p.yaw(),p.roll()};
         slots=board.fixture().isEmpty()?List.of():Fixture.mesh(board.fixture()).slots().keySet().stream().filter(s->!Fixture.live(s)).sorted().toList();
     }
-    BoardDesign design(){return board.design();}
-    Fixture.Placement draft(){return new Fixture.Placement(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5],panels,width16,height16,gateModel);}
+    BoardDesign design(){return staticDesign;}
+    Fixture.Placement draft(){return new Fixture.Placement(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5],panels,width16,height16,gateModel,followSignals);}
     Fixture.Placement preview(BoardEntity b){return b==board?draft():null;}
     private String sid(){return slots.get(slot);}
     private Fixture.Art art(){return panels.getOrDefault(sid(),new Fixture.Art(Map.of(),""));}
@@ -96,9 +102,13 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
     }
     private void setText(String value){
         var a=art();var values=new HashMap<>(a.fields());var f=Fixture.mesh(board.fixture()).slots().get(sid()).get(field);
-        if(value.equals(f.text()) && !a.fonts().containsKey(field) && !a.light().contains(field) && !a.typefaces().containsKey(field))values.remove(field);else values.put(field,value);
+        if(!followSignals && value.equals(f.text()) && !a.fonts().containsKey(field) && !a.light().contains(field) && !a.typefaces().containsKey(field))values.remove(field);else values.put(field,value);
         storeArt(values,"",a.fonts(),a.light(),a.lineColor());
     }
+    private Fixture.Art shownArt(){
+        return suggested.overlay(board.fixture(),draft()).panels().getOrDefault(sid(),art());
+    }
+    Fixture.Placement previewArtwork(Fixture.Placement raw){return suggested.overlay(board.fixture(),raw);}
     private String opposite(){
         String id=sid();String other=id.endsWith("_north")?id.replace("_north","_south"):id.endsWith("_south")?id.replace("_south","_north"):"";
         return slots.contains(other)?other:"";
@@ -129,24 +139,24 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
             var source=fields.get(field);button(x,y,22,"‹",NORMAL,()->field=Math.floorMod(field-1,fields.size()));
             button(x+24,y,w-48,"文字 "+(field+1)+"/"+fields.size()+"　"+source.text(),NORMAL,()->field=(field+1)%fields.size());
             button(x+w-22,y,22,"›",NORMAL,()->field=(field+1)%fields.size());
-            y+=20;var edit=input(x,y,w,art().fields().getOrDefault(field,source.text()),96,"牌面文字",this::setText);
+            y+=20;var edit=input(x,y,w,shownArt().fields().getOrDefault(field,source.text()),96,"牌面文字",this::setText);
             y+=20;var language=art().fonts().getOrDefault(field,Fixture.Lettering.AUTO);
             button(x,y,half,"字体 "+switch(language){case AUTO->"自动";case ZH->"中文";case JA->"日文";},NORMAL,()->{
                 var a=art();var fonts=new HashMap<>(a.fonts());var next=Fixture.Lettering.values()[(language.ordinal()+1)%3];
                 if(next==Fixture.Lettering.AUTO)fonts.remove(field);else fonts.put(field,next);
-                var values=new HashMap<>(a.fields());values.put(field,edit.getValue());
+                var values=new HashMap<>(a.fields());if(!followSignals)values.put(field,edit.getValue());
                 storeArt(values,"",fonts,a.light(),a.lineColor());
             });
             button(x+half+2,y,w-half-2,"中文 "+(art().light().contains(field)?"细体":"粗体"),NORMAL,()->{
                 var a=art();var weights=new HashSet<>(a.light());if(!weights.remove(field))weights.add(field);
-                var values=new HashMap<>(a.fields());values.put(field,edit.getValue());
+                var values=new HashMap<>(a.fields());if(!followSignals)values.put(field,edit.getValue());
                 storeArt(values,"",a.fonts(),weights,a.lineColor());
             });
             y+=20;
         }
         String stripe=FixtureArtwork.stripe(board.fixture(),sid());
         if(!stripe.isEmpty()){
-            String color=art().lineColor().isEmpty()?stripe:art().lineColor();
+            String color=shownArt().lineColor().isEmpty()?stripe:shownArt().lineColor();
             button(x,y,w,"线路色　#"+color,NORMAL,()->chooseColor(color,s->{var a=art();storeArt(a.fields(),a.image(),a.fonts(),a.light(),s);}));
             y+=20;
         }
@@ -156,8 +166,11 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
                 status="已复制到另一面，应用后保存";
             });y+=20;
         }
-        if (!zoneName.isEmpty()) {
-            button(x,y,half,"填入本站名",NORMAL,()->{field=0;setText(zoneName);});
+        if (followSignals && !fields.isEmpty()) {
+            button(x,y,half,"此栏跟随 OS",NORMAL,()->{
+                var a=art();var values=new HashMap<>(a.fields());values.remove(field);
+                storeArt(values,a.image(),a.fonts(),a.light(),a.lineColor());
+            });
             button(x+half+2,y,w-half-2,"恢复本面",NORMAL,()->panels.remove(sid()));
         } else button(x,y,w,"恢复本面",NORMAL,()->panels.remove(sid()));
         if(!fields.isEmpty() && y+28<bottom-34)label(x,y+22,"中文字体　"+SignFonts.chineseFamily());
@@ -168,6 +181,18 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
             label(x,y+25,"宽");label(x,y+48,Fixture.floorSign(board.fixture())?"长":"高");
             widthInput=input(x+20,y+20,w-20,Double.toString(width16/16d),8,"宽度",s->{var n=dimension(s);if(n>=0)width16=n;});
             heightInput=input(x+20,y+43,w-20,Double.toString(height16/16d),8,"高度",s->{var n=dimension(s);if(n>=0)height16=n;});
+            if(StationSignData.supports(board.fixture())){
+                button(x,y+70,w,"跟随 OmiyaSignals　"+(followSignals?"开":"关"),followSignals?SELECTED:NORMAL,()->followSignals=!followSignals);
+                if(zone!=null && !zone.tracks().isEmpty()){
+                    var tracks=zone.tracks();
+                    String current=staticDesign.track();
+                    String name=tracks.stream().filter(t->t.id().equals(current)).map(SignalsReader.Choice::name).findFirst().orElse("自动");
+                    button(x,y+92,w,"番线　"+name,NORMAL,()->{
+                        int index=-1;for(int i=0;i<tracks.size();i++)if(tracks.get(i).id().equals(current))index=i;
+                        staticDesign=staticDesign.bind(staticDesign.station(),index+1==tracks.size()?"":tracks.get(index+1).id());
+                    });
+                }
+            }
         }else{
             label(x,y,"横向排列（含当前闸机）");label(x,y+25,"台数");label(x,y+48,"间距／格");
             countInput=input(x+45,y+20,w-45,Integer.toString(arrayCount),2,"台数",s->{try{arrayCount=Integer.parseInt(s);}catch(NumberFormatException ignored){}});
@@ -193,7 +218,7 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
         button(5+leftWidth/2,top+20,leftWidth/2-2,"旋转",rotate?SELECTED:NORMAL,()->{rotate=true;gizmo.release();});
         button(5,top+65,leftWidth-3,"复位六轴",NORMAL,()->Arrays.fill(axes,0));
         boolean configurable=Fixture.sign(board.fixture())||Fixture.gate(board.fixture());
-        if(configurable)button(5,top+106,leftWidth-3,specifications?"返回编辑":Fixture.sign(board.fixture())?"牌面尺寸":"排列／模型",specifications?SELECTED:NORMAL,()->{specifications=!specifications;collapsed=false;});
+        if(configurable)button(5,top+106,leftWidth-3,specifications?"返回编辑":Fixture.sign(board.fixture())?"尺寸／数据源":"排列／模型",specifications?SELECTED:NORMAL,()->{specifications=!specifications;collapsed=false;});
         if(specifications)specs(x,y,w);
         else if(hasContent()||!slots.isEmpty()){
             boolean hasFonts=!fontTargets().isEmpty();

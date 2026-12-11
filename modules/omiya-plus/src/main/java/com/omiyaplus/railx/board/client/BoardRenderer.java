@@ -42,7 +42,7 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
         Fixture.Placement preview=Minecraft.getInstance().screen instanceof FixtureScreen editor ? editor.preview(b) : null;
         var design=preview!=null && Minecraft.getInstance().screen instanceof FixtureScreen ui?ui.design():b.design();
         if(!b.fixture().isEmpty()){
-            var placed=preview==null?b.placement():preview;
+            var placed=preview==null?b.displayPlacement():((FixtureScreen)Minecraft.getInstance().screen).previewArtwork(preview);
             if(preview!=null || placed.resized() || !placed.gateModel().isEmpty()){
                 var editor=preview!=null?(FixtureScreen)Minecraft.getInstance().screen:null;
                 int count=editor==null||!Fixture.gate(b.fixture())?1:editor.previewCount();
@@ -57,8 +57,8 @@ public final class BoardRenderer implements BlockEntityRenderer<BoardEntity>{
                 }
                 pose.popPose();return;
             }
-            if(b.placement().panels().isEmpty()&&!Fixture.display(b.fixture())&&!Fixture.gate(b.fixture()))return;
-            FixtureArtwork.draw(b,b.design(),b.placement(),pose,buffers,light,false);
+            if(b.displayPlacement().panels().isEmpty()&&!Fixture.display(b.fixture())&&!Fixture.gate(b.fixture()))return;
+            FixtureArtwork.draw(b,b.design(),b.displayPlacement(),pose,buffers,light,false);
             return;
         }
         pose.pushPose();guidePose(pose,design,preview==null?b.placement():preview);
