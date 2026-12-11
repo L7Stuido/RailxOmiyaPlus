@@ -33,7 +33,10 @@ public final class RailRoute {
             if (edge.isInterDimensional() || edge.getLength() < 1e-4 || !visited.add(edge.node2)) break;
             double start = distance;
             int steps = Math.min(4096, Math.max(2, (int) Math.ceil(edge.getLength() * 4)));
-            for (int i = 0; i <= steps; i++) {
+            // Successive graph edges share a node. A Bezier endpoint uses its exact
+            // position, while a straight edge can start at the quantized graph position.
+            // Sampling both creates a tiny backward chord with an inverted track plane.
+            for (int i = p.isEmpty() ? 0 : 1; i <= steps; i++) {
                 double t = (double) i / steps;
                 Vec3 point = edge.getPosition(graph, t);
                 if (!p.isEmpty()) {

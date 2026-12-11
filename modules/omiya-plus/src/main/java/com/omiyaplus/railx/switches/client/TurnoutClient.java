@@ -390,6 +390,7 @@ public final class TurnoutClient {
         for (var b : ready) if (!b.crossingOnly) {
             b.animation = PLAYBACK.attach(b.id, b.animation); playbackIds.add(b.id);
         }
+        entries.forEach((id, entry) -> entry.published = playbackIds.contains(id));
         PLAYBACK.retain(playbackIds);
         TurnoutBuffers.retain(replacement,ready);
         scene = replacement; active = ready;
@@ -405,7 +406,7 @@ public final class TurnoutClient {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES || level == null) return;
         var mc = Minecraft.getInstance();
         double now = PLAYBACK.frame(System.nanoTime(), mc.isPaused());
-        if (active.isEmpty()) return;
+        if (active.isEmpty() && entries.isEmpty()) return;
         var snapshot = TurnoutStateInbox.get();
         boolean targetChanged = snapshot != playbackSnapshot;
         boolean synchronizedDimension = snapshot.dimension().equals(level.dimension().location().toString());
@@ -422,6 +423,18 @@ public final class TurnoutClient {
         }
         try (var frame = new TurnoutBuffers(event,level)) {
             drawBindings(event,frame,now);
+            // A valid fork can wait for another component or have an unsupported blade model.
+            // Its machine only needs the local route, the plan and the selected exit.
+            if (TurnoutConfig.SHOW_POINT_MACHINES.get()) for (var entry : entries.values()) {
+                var binding = entry.binding;
+                if (entry.published || binding == null || !event.getFrustum().isVisible(binding.bounds)) continue;
+                var state = synchronizedDimension ? snapshot.states().get(binding.nodeId) : null;
+                if (state != null) {
+                    int selected = state.select(binding.firstEdgeId, binding.secondEdgeId);
+                    if (selected >= 0) binding.animation.target(selected, now, TurnoutConfig.ANIMATION_TICKS.get());
+                }
+                drawMachines(frame, binding, binding.animation.value(now));
+            }
             scene.sections.forEach(frame::draw);
             for (var part:scene.movingParts) {
                 if (!event.getFrustum().isVisible(part.bounds())) continue;
@@ -445,17 +458,19 @@ public final class TurnoutClient {
             if (!event.getFrustum().isVisible(binding.bounds)) continue;
             if (!binding.crossingOnly) {
                 double progress = binding.animation.value(now);
-                if (TurnoutConfig.SHOW_POINT_MACHINES.get()) {
-                    if(binding.pointMachines==null) binding.pointMachines=binding.plan.machines().stream()
-                        .map(machine->new PointMachine(binding,machine)).toList();
-                    for(var machine:binding.pointMachines)machine.render(frame,progress);
-                }
+                if (TurnoutConfig.SHOW_POINT_MACHINES.get()) drawMachines(frame, binding, progress);
                 boolean stable = progress==0 || progress==1;
                 frame.pose(binding.meshes[0],binding.paths[0].throwDistance*progress,stable);
                 frame.pose(binding.meshes[1],binding.paths[1].throwDistance*(1-progress),stable);
             }
         }
     }
+    private static void drawMachines(TurnoutBuffers frame, TurnoutBinding binding, double progress) {
+        if (binding.pointMachines == null) binding.pointMachines = binding.plan.machines().stream()
+            .map(machine -> new PointMachine(binding, machine)).toList();
+        for (var machine : binding.pointMachines) machine.render(frame, progress);
+    }
+
     public static void registerVisual(Object owner, BezierConnection curve, List<TransformedInstance> left, List<TransformedInstance> right,List<TransformedInstance> ties) {
         synchronized (VISUALS) {
             var visual = new VisualRails(curve, left, right,ties);
@@ -507,6 +522,7 @@ public final class TurnoutClient {
     }
     private static final class Entry {
         TurnoutTopology.Fork fork;
+        boolean published;
         long round, nextAttempt, nextValidate;
         TurnoutBinding binding;
     }

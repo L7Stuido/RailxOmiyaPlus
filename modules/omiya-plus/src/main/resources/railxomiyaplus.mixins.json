@@ -58,6 +58,7 @@
     "placement.FinePlacementCacheMixin",
     "placement.FinePlacementHintsMixin",
     "placement.FinePlacementOverlayMixin",
+	"turnout.SnrSwitchIndicatorMixin",
 	"turnout.FlexiTurnoutRendererMixin",
 	"turnout.FlexiTurnoutVisualMixin",
 	"turnout.TrackRendererBladeMixin",

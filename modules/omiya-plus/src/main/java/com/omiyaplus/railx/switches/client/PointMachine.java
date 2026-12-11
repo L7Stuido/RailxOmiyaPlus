@@ -51,10 +51,13 @@ final class PointMachine {
         Vec3 foot=plan(binding,machine).getLast();
         var level=Minecraft.getInstance().level;
         if(level!=null){
-            var hit=level.clip(new net.minecraft.world.level.ClipContext(foot.add(0,.5,0),foot.add(0,-2,0),
+            var hit=level.clip(new net.minecraft.world.level.ClipContext(foot.add(0,.5,0),foot.add(0,-.01,0),
                 net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE,
                 net.minecraft.world.phys.shapes.CollisionContext.empty()));
-            if(hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK)origin=origin.add(0,hit.getLocation().y-foot.y,0);
+            // The bed spans the track bearers. Ground below the outer end of
+            // the gearbox cannot pull the slide down through the running rails.
+            if(hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK)
+                origin=origin.add(0,Math.max(0,hit.getLocation().y-foot.y),0);
         }
         var motion = path.motion(path.route.rail(station, path.side));
         Vec3 travel = motion.openDirection().scale(path.throwDistance);
