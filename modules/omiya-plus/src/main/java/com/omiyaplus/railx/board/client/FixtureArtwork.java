@@ -58,7 +58,18 @@ final class FixtureArtwork {
             try{
                 if(k.art.image().isEmpty()){
                     var bg=read(k.model,k.slot+"_blank");
-                    tint(image,bg,k.model,k.slot,k.art.lineColor());g.drawImage(image,0,0,null);
+                    tint(image,bg,k.model,k.slot,k.art.lineColor());
+                    if(k.art.band()!=0 && Fixture.stationSign(k.model)){
+                        // Only the lower colour band changes direction. The station badge and lettering stay upright.
+                        int top=h/2;
+                        var pixels=bg.getRGB(0,top,w,h-top,null,0,w);
+                        for(int y=top;y<h;y++)for(int x=0;x<w;x++){
+                            boolean tipHalf=(x<w/2)==k.slot.endsWith("_north");
+                            int from=k.art.band()==1 || tipHalf?w-1-x:x;
+                            bg.setRGB(x,y,pixels[(y-top)*w+from]);
+                        }
+                        g.drawImage(bg,0,0,null);
+                    }else g.drawImage(image,0,0,null);
                     var fields=Fixture.mesh(k.model).slots().get(k.slot);
                     paintFields(g,bg,fields,k.art,Fixture.stationSign(k.model));
                 }else{

@@ -22,6 +22,9 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
     final BoardEntity board;
     boolean followSignals;
     private final StationSignData suggested;
+    private final List<StationSignData> faces;
+    private final boolean hasFacesApi,moreFaces;
+    Fixture.SignBinding binding;
     private final SignalsReader.Choice zone;
     private BoardDesign staticDesign;
     final FixtureGizmo gizmo=new FixtureGizmo();
@@ -73,12 +76,15 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
         var obj=payload.isJsonObject()?payload.getAsJsonObject():new com.google.gson.JsonObject();
         suggested=obj.has("sign")?BoardDesign.JSON.fromJson(obj.get("sign"),StationSignData.class):board.signData();
         zone=obj.has("zone")?BoardDesign.JSON.fromJson(obj.get("zone"),SignalsReader.Choice.class):null;
+        hasFacesApi=obj.has("faces");moreFaces=obj.has("moreFaces");
+        faces=hasFacesApi?List.of(BoardDesign.JSON.fromJson(obj.get("faces"),StationSignData[].class)):List.of();
+        binding=board.placement().signBinding();
         followSignals=board.placement().followSignals();staticDesign=board.design();
         var p=board.placement();width16=p.width16();height16=p.height16();gateModel=p.gateModel();panels=new HashMap<>(p.panels());axes=new int[]{p.x(),p.y(),p.z(),p.pitch(),p.yaw(),p.roll()};
         slots=board.fixture().isEmpty()?List.of():Fixture.mesh(board.fixture()).slots().keySet().stream().filter(s->!Fixture.live(s)).sorted().toList();
     }
     BoardDesign design(){return staticDesign;}
-    Fixture.Placement draft(){return new Fixture.Placement(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5],panels,width16,height16,gateModel,followSignals);}
+    Fixture.Placement draft(){return new Fixture.Placement(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5],panels,width16,height16,gateModel,followSignals,binding);}
     Fixture.Placement preview(BoardEntity b){return b==board?draft():null;}
     private String sid(){return slots.get(slot);}
     private Fixture.Art art(){return panels.getOrDefault(sid(),new Fixture.Art(Map.of(),""));}
@@ -106,9 +112,39 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
         storeArt(values,"",a.fonts(),a.light(),a.lineColor());
     }
     private Fixture.Art shownArt(){
-        return suggested.overlay(board.fixture(),draft()).panels().getOrDefault(sid(),art());
+        return previewArtwork(draft()).panels().getOrDefault(sid(),art());
     }
-    Fixture.Placement previewArtwork(Fixture.Placement raw){return suggested.overlay(board.fixture(),raw);}
+    private StationSignData selectedFace(){
+        if(binding.face().isEmpty())return suggested;
+        return faces.stream().filter(f->f.passenger().faceId().equals(binding.face()) && f.stationId().equals(binding.station()))
+            .findFirst().orElse(board.signData());
+    }
+    Fixture.Placement previewArtwork(Fixture.Placement raw){return selectedFace().overlay(board.fixture(),raw,design());}
+    void clearFace(){binding=new Fixture.SignBinding("","",binding.side(),binding.chinese());}
+    private void faceOptions(int x,int y,int w){
+        String caption=binding.face().isEmpty()?"自动（"+faces.size()+" 个候选）":"绑定已失效";
+        int selected=-1;
+        for(int i=0;i<faces.size();i++){
+            var f=faces.get(i);
+            if(f.passenger().faceId().equals(binding.face()) && f.stationId().equals(binding.station())){
+                selected=i;
+                caption=f.platform()+" "+f.line()+" "+f.passenger().direction()+" · "+binding.face().substring(0,6);break;
+            }
+        }
+        int index=selected;
+        button(x,y,w,font.plainSubstrByWidth("站台面　"+caption,w-5),NORMAL,()->{
+            if(index+1>=faces.size()){clearFace();return;}
+            var f=faces.get(index+1);
+            binding=new Fixture.SignBinding(f.stationId(),f.passenger().faceId(),binding.side(),binding.chinese());
+        });
+        button(x,y+20,w,"站名／线路　"+(binding.chinese()?"中文":"本地文"),NORMAL,()->
+            binding=new Fixture.SignBinding(binding.station(),binding.face(),binding.side(),!binding.chinese()));
+        if(Fixture.stationSign(board.fixture())){
+            button(x,y+40,w,"正面 A 端　"+switch(binding.side()){case -1->"左";case 1->"右";default->"按轨道方向";},NORMAL,()->
+                binding=new Fixture.SignBinding(binding.station(),binding.face(),binding.side()==0?-1:binding.side()==-1?1:0,binding.chinese()));
+        }
+        if(moreFaces)label(x,y+62,"候选过多，请缩小股道范围");
+    }
     private String opposite(){
         String id=sid();String other=id.endsWith("_north")?id.replace("_north","_south"):id.endsWith("_south")?id.replace("_south","_north"):"";
         return slots.contains(other)?other:"";
@@ -183,7 +219,8 @@ public class FixtureScreen extends Screen implements FixtureGizmo.Editor {
             heightInput=input(x+20,y+43,w-20,Double.toString(height16/16d),8,"高度",s->{var n=dimension(s);if(n>=0)height16=n;});
             if(StationSignData.supports(board.fixture())){
                 button(x,y+70,w,"跟随 OmiyaSignals　"+(followSignals?"开":"关"),followSignals?SELECTED:NORMAL,()->followSignals=!followSignals);
-                if(zone!=null && !zone.tracks().isEmpty()){
+                if(hasFacesApi)faceOptions(x,y+92,w);
+                else if(zone!=null && !zone.tracks().isEmpty()){
                     var tracks=zone.tracks();
                     String current=staticDesign.track();
                     String name=tracks.stream().filter(t->t.id().equals(current)).map(SignalsReader.Choice::name).findFirst().orElse("自动");

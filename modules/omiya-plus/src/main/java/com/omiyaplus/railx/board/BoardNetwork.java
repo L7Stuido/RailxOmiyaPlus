@@ -50,25 +50,35 @@ public final class BoardNetwork {
     }
     public static void open(ServerPlayer p,BlockPos pos){
         var b=editable(p,pos);if(b==null)return;
-        if (StationSignData.supports(b.fixture()) && b.kind()==BoardDesign.Kind.GUIDE) {
-            var info=SignalsReader.signAt(p.serverLevel(),pos,b.placement(),b.design());
-            var zone=SignalsReader.catalog(p.serverLevel()).stream().filter(s->s.id().equals(info.stationId())).findFirst();
-            var packet=new com.google.gson.JsonObject();
+        var catalog=b.kind()==BoardDesign.Kind.GUIDE && !StationSignData.supports(b.fixture())?java.util.List.<SignalsReader.Choice>of():SignalsReader.catalog(p.serverLevel());
+        var packet=new com.google.gson.JsonObject();
+        int size=32;
+        if(StationSignData.supports(b.fixture())){
+            var opt=SignalsReader.fixedOptions(p.serverLevel(),pos,b.placement(),b.design(),true);
+            var info=opt==null?SignalsReader.signAt(p.serverLevel(),pos,b.placement(),b.design()):opt.automatic();
             packet.add("sign",BoardDesign.JSON.toJsonTree(info));
-            zone.ifPresent(s->packet.add("zone",BoardDesign.JSON.toJsonTree(s)));
-            PacketDistributor.sendToPlayer(p,new Open(pos,packet.toString()));
-            return;
+            if(opt!=null){
+                var faces=new com.google.gson.JsonArray();
+                for(var face:opt.choices()){
+                    var json=BoardDesign.JSON.toJsonTree(face);
+                    size+=json.toString().length()+1;
+                    if(size>150000){packet.addProperty("moreFaces",true);break;}
+                    faces.add(json);
+                }
+                packet.add("faces",faces);
+            }else catalog.stream().filter(s->s.id().equals(info.stationId())).findFirst().ifPresent(s->packet.add("zone",BoardDesign.JSON.toJsonTree(s)));
         }
-        var catalog=b.kind()==BoardDesign.Kind.GUIDE?java.util.List.of():SignalsReader.catalog(p.serverLevel());
-        var list=new com.google.gson.JsonArray();int size=2;
-        for(var station:catalog){
+        size=packet.toString().length()+32;
+        var list=new com.google.gson.JsonArray();
+        if(b.kind()!=BoardDesign.Kind.GUIDE)for(var station:catalog){
             var json=BoardDesign.JSON.toJsonTree(station);size+=json.toString().length()+1;
-            if(size>200000)break;list.add(json);
+            if(size>199000)break;list.add(json);
         }
-        PacketDistributor.sendToPlayer(p,new Open(pos,list.toString()));
+        packet.add("catalog",list);
+        PacketDistributor.sendToPlayer(p,new Open(pos,packet.toString()));
     }
     public static void register(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("railxomiyaplus").versioned("board-4");
+        var r=e.registrar("railxomiyaplus").versioned("board-5");
         r.playToServer(UseFixture.ID,StreamCodec.of((b,p)->{b.writeBlockPos(p.pos);b.writeEnum(p.hand);},
             b->new UseFixture(b.readBlockPos(),b.readEnum(net.minecraft.world.InteractionHand.class))),(msg,ctx)->ctx.enqueueWork(()->{
                 var p=(ServerPlayer)ctx.player();var level=p.serverLevel();var stack=p.getItemInHand(msg.hand);

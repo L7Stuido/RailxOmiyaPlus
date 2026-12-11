@@ -25,10 +25,14 @@ public final class Fixture {
         });
     }
     public enum Lettering { AUTO, ZH, JA }
-    public record Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts,Set<Integer> light,String lineColor,Map<Integer,String> typefaces){
+    public record Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts,Set<Integer> light,String lineColor,Map<Integer,String> typefaces,int band){
+        public Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts,Set<Integer> light,String lineColor,Map<Integer,String> typefaces){
+            this(fields,image,fonts,light,lineColor,typefaces,0);
+        }
         public Art(Map<Integer,String> fields,String image,Map<Integer,Lettering> fonts,Set<Integer> light,String lineColor){this(fields,image,fonts,light,lineColor,Map.of());}
         public Art(Map<Integer,String> fields,String image){this(fields,image,Map.of(),Set.of(),"");}
         public Art{
+            if(band<0 || band>2)throw new IllegalArgumentException("无效箭头");
             fields=Map.copyOf(fields);typefaces=typefaces==null?Map.of():Map.copyOf(typefaces);typefaces.values().forEach(BoardDesign::fontName);
             light=light==null?Set.of():Set.copyOf(light);
             lineColor=lineColor==null?"":lineColor;
@@ -38,22 +42,37 @@ public final class Fixture {
             if(!image.isEmpty()&&!image.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("无效图案");
         }
     }
-    public record Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel,boolean followSignals){
+    public record SignBinding(String station,String face,int side,boolean chinese){
+        public static final SignBinding AUTO=new SignBinding("","",0,false);
+        public SignBinding {
+            if(!station.isEmpty())station=UUID.fromString(station).toString();
+            if(!face.isEmpty())face=UUID.fromString(face).toString();
+            if(face.isEmpty()!=station.isEmpty() || Math.abs((long)side)>1)throw new IllegalArgumentException("无效的站台面绑定");
+        }
+    }
+    public record Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel,boolean followSignals,SignBinding signBinding){
+        public Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel,boolean followSignals){
+            this(x,y,z,pitch,yaw,roll,panels,width16,height16,gateModel,followSignals,SignBinding.AUTO);
+        }
+        public Placement bind(SignBinding target){
+            return new Placement(x,y,z,pitch,yaw,roll,panels,width16,height16,gateModel,followSignals,target);
+        }
         public Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels,int width16,int height16,String gateModel){
             this(x,y,z,pitch,yaw,roll,panels,width16,height16,gateModel,false);
         }
         public Placement withPanels(Map<String,Art> art,boolean follow){
-            return new Placement(x,y,z,pitch,yaw,roll,art,width16,height16,gateModel,follow);
+            return new Placement(x,y,z,pitch,yaw,roll,art,width16,height16,gateModel,follow,signBinding);
         }
         public Placement(int x,int y,int z,int pitch,int yaw,int roll,Map<String,Art> panels){
             this(x,y,z,pitch,yaw,roll,panels,0,0,"");
         }
         public boolean resized(){return width16!=0 || height16!=0;}
         public Placement at(int dx,int dy,int dz){
-            return new Placement(dx,dy,dz,pitch,yaw,roll,panels,width16,height16,gateModel,followSignals);
+            return new Placement(dx,dy,dz,pitch,yaw,roll,panels,width16,height16,gateModel,followSignals,signBinding);
         }
         public static final Placement ZERO=new Placement(0,0,0,0,0,0,Map.of());
         public Placement {
+            signBinding=Objects.requireNonNullElse(signBinding,SignBinding.AUTO);
             if(x < -32||x>32||y < -32||y>32||z < -32||z>32)throw new IllegalArgumentException("各方向位移限两格");
             pitch=Math.floorMod(pitch+128,256)-128;yaw=Math.floorMod(yaw+128,256)-128;roll=Math.floorMod(roll+128,256)-128;
             if(width16<0||width16>512||height16<0||height16>512)throw new IllegalArgumentException("牌面尺寸上限为 32 格");

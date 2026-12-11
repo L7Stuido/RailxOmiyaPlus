@@ -17,6 +17,7 @@ public final class SignalsReader {
     private static final Map<View,BoardFeed> views=new HashMap<>();
     private static MinecraftServer current;
     private static long epoch=-1;
+    private static StationSignsReader fixed;
     private static Method get,stations,getStation,routes,passenger,operations,snapshot,departing,contains;
     private static PublishedBoards published;
     private static Map<String,String> names=Map.of();
@@ -36,6 +37,8 @@ public final class SignalsReader {
                 var type=Class.forName("jp.omiyalab.omiyasignals.data.DispatchSavedData");
                 stations=type.getMethod("stations"); getStation=type.getMethod("getStation",UUID.class);
                 routes=type.getMethod("routesForStation",UUID.class);get=type.getMethod("get",MinecraftServer.class);
+                try{fixed=new StationSignsReader(Class.forName("jp.omiyalab.omiyasignals.api.StationSigns"));}
+                catch(ClassNotFoundException|NoSuchMethodException absent){/* Pre-1.1.161 */ }
                 try{passenger=Class.forName("jp.omiyalab.omiyasignals.api.PassengerDisplays")
                         .getMethod("snapshotV1",MinecraftServer.class,UUID.class);}
                 catch(ClassNotFoundException|NoSuchMethodException absent){/* OS 0.1.3 */}
@@ -72,6 +75,32 @@ public final class SignalsReader {
             return Optional.empty();
         }
     }
+    private static Object zone(ServerLevel level,net.minecraft.core.BlockPos pos,Fixture.Placement placement,BoardDesign binding,Object data,String dimension)throws ReflectiveOperationException{
+        Object zone = null;
+        if (!binding.station().isEmpty()) {
+            zone = getStation.invoke(data,UUID.fromString(binding.station()));
+            if (zone == null || !dimension.equals(string(zone,"dimension"))) return null;
+        } else {
+            for (var candidate : (Collection<?>) stations.invoke(data)) {
+                if (!dimension.equals(string(candidate,"dimension"))) continue;
+                if (contains == null) contains = candidate.getClass().getMethod("contains",double.class,double.class);
+                if (!(boolean) contains.invoke(candidate,pos.getX()+.5+placement.x()/16d,pos.getZ()+.5+placement.z()/16d)) continue;
+                if (zone != null) return null;
+                zone = candidate;
+            }
+        }
+        return zone;
+    }
+    static StationSignsReader.Options fixedOptions(ServerLevel level,net.minecraft.core.BlockPos pos,Fixture.Placement placement,BoardDesign binding,boolean editor){
+        if(!ready() || fixed==null)return null;
+        try{
+            String dimension=level.dimension().location().toString();
+            Object zone=!editor && !placement.signBinding().face().isEmpty()?null:zone(level,pos,placement,binding,get.invoke(null,level.getServer()),dimension);
+            return fixed.resolve(level,pos,placement,binding,zone==null?"":string(zone,"id"),editor);
+        }catch(ReflectiveOperationException|RuntimeException ex){
+            warn(ex);return new StationSignsReader.Options(StationSignData.EMPTY,List.of(),StationSignData.EMPTY);
+        }
+    }
     private record SignKey(String dimension,String station,String track) {}
     private static final Map<SignKey,StationSignData> signs = new HashMap<>();
     private static Map<StationSignData.Platform,Set<String>> destinations;
@@ -82,6 +111,8 @@ public final class SignalsReader {
         return signAt(level,pos,Fixture.Placement.ZERO,binding);
     }
     public static StationSignData signAt(ServerLevel level, net.minecraft.core.BlockPos pos, Fixture.Placement placement, BoardDesign binding) {
+        var options=fixedOptions(level,pos,placement,binding,false);
+        if(options!=null)return options.selected();
         if (!ready()) return StationSignData.EMPTY;
         try {
             var server = level.getServer();
@@ -94,19 +125,7 @@ public final class SignalsReader {
             }
             var data = get.invoke(null,server);
             String dimension = level.dimension().location().toString();
-            Object zone = null;
-            if (!binding.station().isEmpty()) {
-                zone = getStation.invoke(data,UUID.fromString(binding.station()));
-                if (zone == null || !dimension.equals(string(zone,"dimension"))) return StationSignData.EMPTY;
-            } else {
-                for (var candidate : (Collection<?>) stations.invoke(data)) {
-                    if (!dimension.equals(string(candidate,"dimension"))) continue;
-                    if (contains == null) contains = candidate.getClass().getMethod("contains",double.class,double.class);
-                    if (!(boolean) contains.invoke(candidate,pos.getX()+.5+placement.x()/16d,pos.getZ()+.5+placement.z()/16d)) continue;
-                    if (zone != null) return StationSignData.EMPTY;
-                    zone = candidate;
-                }
-            }
+            Object zone=zone(level,pos,placement,binding,data,dimension);
             if (zone == null) return StationSignData.EMPTY;
             String id = string(zone,"id");
             var key = new SignKey(dimension,id,binding.track());

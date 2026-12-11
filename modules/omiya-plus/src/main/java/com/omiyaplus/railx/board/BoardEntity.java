@@ -33,7 +33,7 @@ public final class BoardEntity extends BlockEntity {
         boolean changed=!next.equals(signData);
         if(!changed && !edited)return false;
         signData=next;
-        displayPlacement=next.overlay(fixture(),placement);
+        displayPlacement=next.overlay(fixture(),placement,design);
         displayedDesign=resolveBinding(design);
         return changed;
     }
@@ -160,7 +160,7 @@ public final class BoardEntity extends BlockEntity {
         super.loadAdditional(n,p);if(n.contains("Design")) design=BoardDesign.parse(n.getString("Design"));revision=n.getInt("Revision");
         placement=n.contains("FixturePlacement")?Fixture.Placement.parse(n.getString("FixturePlacement")):Fixture.Placement.ZERO;
         signData=n.contains("StationSignData")?BoardDesign.JSON.fromJson(n.getString("StationSignData"),StationSignData.class):StationSignData.EMPTY;
-        displayPlacement=signData.overlay(fixture(),placement);
+        displayPlacement=signData.overlay(fixture(),placement,design);
         displayedDesign=resolveBinding(design);
         lastAnnouncement=n.getString("LastAnnouncement");
         boolean nextOpen=n.getBoolean("FixtureOpen");

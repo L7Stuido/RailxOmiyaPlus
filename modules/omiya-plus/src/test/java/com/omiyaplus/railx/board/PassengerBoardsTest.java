@@ -18,6 +18,30 @@ class PassengerBoardsTest {
         var r=json("{service:'a',trainNumber:'134M',state:'MANUAL',departure:86300,step:0,arrived:-1}");
         r.add("route",route);r.addProperty("id",id);return r;
     }
+    @Test void stationSignsV1RotatesPhysicalEndsAndHonoursLanguageAndManualOverrides(){
+        var station=json("{id:'S',name:'dispatch',names:{local:'中央駅',zh:'中央站',kana:'ちゅうおう',latin:'Chuo'},numbers:{L:'07'}}");
+        var line=json("{id:'L',name:'dispatch line',color:'#E26C68',passenger:{ja:'空港線',zh:'机场线',en:'Airport Line',code:'AP'}}");
+        var face=json("{id:'F',lineId:'L',trackId:'T',label:'2A',direction:{local:'空港方面',zh:'机场方向',en:'Airport-bound'},towardEnd:'A',endA:{geometry:{outward:{x:-1,z:0}},neighbor:{names:{local:'西町',latin:'West'}}},endB:{geometry:{outward:{x:1,z:0}},neighbor:{names:{local:'東港',latin:'East'}}}}");
+        var data=PassengerSign.read(station,face,line);
+        var raw=Fixture.Placement.ZERO.withPanels(Map.of(),true);
+        var initial=BoardDesign.initial(0);
+        var north=data.overlay("station-post",raw,initial).panels().get("station_north");
+        assertEquals(List.of("西町","東港","West","Chuo","East"),List.of(4,5,6,7,8).stream().map(north.fields()::get).toList());
+        assertEquals("07",north.fields().get(3));assertEquals(0,north.band());
+        var reverse=data.overlay("station-post",raw,initial.rotate(128)).panels().get("station_south");
+        assertEquals("東港",reverse.fields().get(4));assertEquals(1,reverse.band());
+        var along=data.overlay("station-post",raw,initial.rotate(64)).panels().get("station_north");
+        assertEquals("",along.fields().get(4));assertEquals(2,along.band());
+        var manual=raw.bind(new Fixture.SignBinding("","",1,true));
+        var art=data.overlay("station",manual,initial.rotate(64)).panels().get("station_north");
+        assertEquals("中央站",art.fields().get(0));assertEquals("East",art.fields().get(6));
+        var head=data.overlay("departure",manual,initial).panels().get("led-head_south");
+        assertEquals(List.of("2A","机场线","Airport Line","AP","机场方向","Airport-bound"),
+            List.of(0,1,2,3,4,5).stream().map(head.fields()::get).toList());
+        var noFace=PassengerSign.read(station,new JsonObject(),new JsonObject());
+        var partial=noFace.overlay("station",raw,initial).panels().get("station_north");
+        assertEquals("Chuo",partial.fields().get(7));assertEquals("",partial.fields().get(3));assertEquals(2,partial.band());
+    }
     @Test void fixedDirectionRequiresPublishedTerminiAndKeepsBranchesAmbiguous(){
         var d=data();var published=route("東京");
         d.getAsJsonArray("previousPublications").add(published);

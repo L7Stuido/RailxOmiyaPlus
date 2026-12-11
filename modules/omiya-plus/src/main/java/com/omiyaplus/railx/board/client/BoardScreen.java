@@ -21,7 +21,9 @@ public final class BoardScreen extends FixtureScreen {
     private static final String[] SYMBOLS={"文字","←","→","↑","↓","出口","电梯","楼梯","无障碍","洗手间","换乘","线路","番线","留白","图案"};
 
     public BoardScreen(BoardEntity board,String json){
-        super(board,json);catalog=List.of(BoardDesign.JSON.fromJson(json,SignalsReader.Choice[].class));
+        super(board,json);
+        var data=com.google.gson.JsonParser.parseString(json);
+        catalog=List.of(BoardDesign.JSON.fromJson(data.isJsonObject()?data.getAsJsonObject().get("catalog"):data,SignalsReader.Choice[].class));
         load(board.design());content=true;
     }
     @Override boolean hasContent(){return true;}
@@ -163,10 +165,10 @@ public final class BoardScreen extends FixtureScreen {
             int choice=i;button(x,y,w,names.get(i),LIST,()->{
                 switch(picker){
                     case "图块类型"->{var a=face().get(index);update(BoardDesign.Symbol.values()[choice],a.ja(),a.en(),a.color(),a.span(),a.image(),a.light());}
-                    case "车站"->{var o=options.get(choice);if(o.id().equals("auto")||o.id().isEmpty()){
+                    case "车站"->{clearFace();var o=options.get(choice);if(o.id().equals("auto")||o.id().isEmpty()){
                             followSignals=o.id().equals("auto");station="";track="";
                         }else{station=o.id();track=o.tracks().size()==1?o.tracks().getFirst().id():"";}index=0;}
-                    case "番线"->track=options.get(choice).id();
+                    case "番线"->{clearFace();track=options.get(choice).id();}
                     default->index=choice;
                 }
                 picker="";
