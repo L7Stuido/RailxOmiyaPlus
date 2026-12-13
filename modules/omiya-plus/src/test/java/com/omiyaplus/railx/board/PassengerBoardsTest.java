@@ -70,6 +70,51 @@ class PassengerBoardsTest {
         assertTrue(fields.get("station_north").get(4).x()<fields.get("station_north").get(5).x());
         assertTrue(fields.get("station_south").get(4).x()>fields.get("station_south").get(5).x());
     }
+    @Test void longStopListSurvivesPublishedRouteAndNetworkWithCleanNames(){
+        var data=data();
+        var r=route("東海道線－熱海");
+        var steps=r.getAsJsonArray("steps");
+        var terminal=steps.remove(steps.size()-1);
+        steps.add(json("{action:'STOP',station:'途中通過',transit:true}"));
+        var expected=new ArrayList<>(List.of("中間駅"));
+        for(int i=1;i<=50;i++){
+            steps.add(json("{action:'STOP',station:'东海道线-第"+i+"站'}"));
+            expected.add("第"+i+"站");
+        }
+        steps.add(terminal);
+        expected.add("熱海");
+        var origin=steps.get(0).getAsJsonObject();
+        origin.remove("stationId");
+        origin.addProperty("station","東海道線-始発");
+        data.getAsJsonArray("runs").add(run(r,"train"));
+        var names=Map.of("S","東海道線-始発","other","南北線-始発");
+        var snapshot=new PublishedBoards(data,names).station(station,names,Map.of());
+        var feed=BoardFeed.passenger(snapshot,"1",false);
+        var row=feed.rows().getFirst();
+        assertEquals("熱海",row.destination());
+        assertEquals(String.join("・",expected),row.via());
+        assertEquals(feed,BoardDesign.JSON.fromJson(BoardDesign.JSON.toJson(feed),BoardFeed.class));
+    }
+    @Test void oversizedItineraryEndsAtAWholeStopAndKeepsTheDestination(){
+        String stops=BoardFeed.stopText("小田原・".repeat(500)+"熱海","熱海");
+        assertTrue(stops.length()<=BoardDesign.MAX_STOPS_TEXT);
+        assertTrue(stops.endsWith("小田原…・熱海"));
+    }
+    @Test void prefixesAreForAutomaticStationLabelsOnly(){
+        var manual=new BoardDesign.Row("10:12","S10","东海道线-热海","Echigo-Yuzawa","1",0,"东海道线-横滨・東海道線 — 熱海",false);
+        assertEquals("东海道线-热海",manual.destination());
+        var fromOldServer=new BoardFeed(List.of(manual),"",true).rows().getFirst();
+        assertEquals("热海",fromOldServer.destination());
+        assertEquals("横滨・熱海",fromOldServer.via());
+        assertEquals("Echigo-Yuzawa",fromOldServer.english());
+        for(var name:List.of("新幹線","東京-北口","東海道線-","A-B","東海道線"))
+            assertEquals(name,BoardFeed.stationLabel(name));
+        var sign=PassengerSign.read(json("{name:'东海道线-热海'}"),json("{}"),json("{name:'东海道线'}"));
+        assertEquals("热海",sign.name());
+        assertEquals("东海道线",sign.line());
+        var call=new BoardFeed.Call("id","2","1","scheduled",0,"10:12","S10","东海道线-热海","","2",0,0,"",false);
+        assertEquals("热海 行は 2 に変更",BoardFeed.passenger(new BoardFeed.Snapshot(1,List.of(call)),"1",false).notice());
+    }
     @Test void midnightUsesPublishedRevisionAndOperatingDay(){
         var d=data();var draft=route("草稿");draft.addProperty("published",false);
         d.getAsJsonArray("routes").add(draft);d.getAsJsonArray("previousPublications").add(route("東京"));

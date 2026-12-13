@@ -29,6 +29,9 @@ public record BoardDesign(int heading, int width, Mount mount, List<Tile> front,
         }
         public static Tile of(Symbol s,String a,String b,int span) {return new Tile(s,a,b,"23836B",span,"");}
     }
+    // Six rows share one UTF-encoded NBT string, including JSON escapes.
+    static final int MAX_STOPS_TEXT = 1536;
+
     public record Row(String time,String service,String destination,String english,String platform,int cars,String via,boolean nextDay) {
         public Row(String time,String service,String destination,String english,String platform,int cars){
             this(time,service,destination,english,platform,cars,"",false);
@@ -37,7 +40,7 @@ public record BoardDesign(int heading, int width, Mount mount, List<Tile> front,
             time=clean(time,5);
             if(!time.matches("(?:[0-3][0-9]|4[0-7]):[0-5][0-9]") && !time.equals("--:--"))throw new IllegalArgumentException("时刻使用 00:00 至 47:59");
             service=clean(service,16); destination=clean(destination,32); english=clean(english,48); platform=clean(platform,24);
-            via=clean(Objects.requireNonNullElse(via,""),128);
+            via=clean(Objects.requireNonNullElse(via,""),MAX_STOPS_TEXT);
             if(cars<0 || cars>32) throw new IllegalArgumentException("编组为 0 至 32");
         }
     }

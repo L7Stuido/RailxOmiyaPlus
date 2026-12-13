@@ -109,7 +109,7 @@ public final class BoardScreen extends FixtureScreen {
         if(size==0){label(x,y+3,writable?"用 + 添加第一项":"等待 OS 发车数据");return;}
         if(guide())tile(x,y,w);
         else if(activeStation().isEmpty())row(x,y,w);
-        else{var row=shown.get(index);label(x,y+4,row.service()+"  "+row.platform());label(x,y+20,row.via());}
+        else{var row=shown.get(index);label(x,y+4,row.service()+"  "+row.platform());label(x,y+20,font.plainSubstrByWidth(row.via(),w));}
     }
     private void tile(int x,int y,int w){
         var t=face().get(index);

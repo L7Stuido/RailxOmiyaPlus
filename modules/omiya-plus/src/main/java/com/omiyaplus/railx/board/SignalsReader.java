@@ -69,7 +69,7 @@ public final class SignalsReader {
                 match = string(zone,"name");
             }
             if (match == null || match.isBlank()) return Optional.empty();
-            return Optional.of(BoardDesign.clean(match,96));
+            return Optional.of(BoardDesign.clean(BoardFeed.stationLabel(match),96));
         } catch (ReflectiveOperationException | RuntimeException ex) {
             warn(ex);
             return Optional.empty();
@@ -165,9 +165,9 @@ public final class SignalsReader {
                 // Unassigned departures on a multi-track station cannot establish a track-specific direction.
                 var unassigned=destinations.getOrDefault(new StationSignData.Platform(id,""),Set.of());
                 if(tracks.size()==1 || !candidates.isEmpty())candidates.addAll(unassigned);
-                if (candidates.size()==1) towards = label(candidates.iterator().next(),94);
+                if (candidates.size()==1) towards = label(BoardFeed.stationLabel(candidates.iterator().next()),94);
             }
-            var result = new StationSignData(id,label(string(zone,"name"),96),trackId,platform,lineName,color,towards);
+            var result = new StationSignData(id,label(BoardFeed.stationLabel(string(zone,"name")),96),trackId,platform,lineName,color,towards);
             signs.put(key,result);
             return result;
         } catch (ReflectiveOperationException | RuntimeException ex) {

@@ -6,8 +6,10 @@ import java.util.*;
 /** Projects the same published operations snapshot used by the OS timetable editor. */
 final class PublishedBoards {
     record Arrival(String track,boolean approaching) {}
+    // A suffix is shared by all preceding calls instead of copying the whole route per stop.
+    private record NextStop(String key,NextStop next) {}
     record Stop(String station,String track,String destination,String number,String state,long time,long serviceDay,
-                String run,int index,boolean current,int late,boolean timed,List<String> subsequent){}
+                String run,int index,boolean current,int late,boolean timed,NextStop subsequent){}
     final Map<String,List<Stop>> stops=new HashMap<>();
     private final Map<String,String> idsByName=new HashMap<>();
     private final long now;
@@ -58,7 +60,7 @@ final class PublishedBoards {
             }
         }
         if(destination.isEmpty())destination="行先未設定";
-        var subsequent=new ArrayDeque<String>();
+        NextStop subsequent=null;
         for(int i=steps.size()-1;i>=Math.max(0,first);i--){
             var st=steps.get(i);String action=s(st,"action"),station=s(st,"stationId");
             if(station.isEmpty())station=idsByName.getOrDefault(s(st,"station"),"");
@@ -68,12 +70,12 @@ final class PublishedBoards {
             int late=at&&timed?(int)Math.clamp((n(run,"arrived",arrival)-arrival)/60,0,999):0;
             String state=action.equals("PASS")?"pass":action.equals("TERMINATE")?"terminal":at?"boarding":"scheduled";
             if(!station.isEmpty()){
-                var call=new Stop(station,s(st,"trackId"),destination,number,state,depart,serviceDay,id,i,current,late,timed,List.copyOf(subsequent));
+                var call=new Stop(station,s(st,"trackId"),destination,number,state,depart,serviceDay,id,i,current,late,timed,subsequent);
                 stops.computeIfAbsent(station,k->new ArrayList<>()).add(call);
             }
             if(!action.equals("PASS")){
-                subsequent.addFirst(station.isEmpty()?s(st,"station"):"@"+station+"|"+s(st,"station"));
-                if(subsequent.size()>6)subsequent.removeLast();
+                String key=station.isEmpty()?s(st,"station"):"@"+station+"|"+s(st,"station");
+                subsequent=new NextStop(key,subsequent);
             }
         }
     }
@@ -91,12 +93,25 @@ final class PublishedBoards {
             String time=call.timed?String.format(Locale.ROOT,"%02d:%02d",local>=0&&local<2*DAY?local/3600:Math.floorMod(local,DAY)/3600,Math.floorMod(local,3600)/60):"--:--";
             calls.add(new BoardFeed.Call(call.run+"/"+call.index,track,call.track,state,call.time,time,shorten(call.number,16),
                 shorten(dest,32),"",shorten(tracks.getOrDefault(track,""),24),0,call.late,
-                shorten(String.join("・",call.subsequent.stream().map(key->stationName(key,stationNames)).filter(name->!name.isBlank()).toList()),128),call.serviceDay>now/DAY));
+                stopList(call.subsequent,stationNames,dest),call.serviceDay>now/DAY));
         }
         return new BoardFeed.Snapshot(1,calls);
     }
+    private static String stopList(NextStop stop,Map<String,String> names,String destination){
+        var text=new StringBuilder();
+        for(;stop!=null;stop=stop.next){
+            String name=stationName(stop.key,names);
+            if(name.isBlank())continue;
+            if(!text.isEmpty())text.append('・');
+            text.append(name);
+            if(text.length()>BoardDesign.MAX_STOPS_TEXT)break;
+        }
+        return BoardFeed.stopText(text.toString(),shorten(destination,32));
+    }
     private static String stationName(String key,Map<String,String> names){
-        int sep=key.indexOf('|');return key.startsWith("@")&&sep>0?names.getOrDefault(key.substring(1,sep),key.substring(sep+1)):key;
+        int sep=key.indexOf('|');
+        String name=key.startsWith("@")&&sep>0?names.getOrDefault(key.substring(1,sep),key.substring(sep+1)):key;
+        return BoardFeed.stationLabel(name);
     }
     private static String shorten(String s,int max){return s.substring(0,Math.min(max,s.length()));}
 }

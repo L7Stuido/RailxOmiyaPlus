@@ -26,8 +26,19 @@ final class BoardFaces {
     private record Key(int panel,int width,BoardDesign.Kind kind,List<BoardDesign.Tile> tiles,List<BoardDesign.Row> rows,String notice,boolean en,boolean details,Map<String,String> fonts){}
     private static final class Cached {
         final ResourceLocation texture;
+        final DynamicTexture image;
+        final StopTicker ticker;
         long lastFrame;
-        Cached(ResourceLocation texture,long now){this.texture=texture;lastFrame=now;}
+        Cached(ResourceLocation texture,DynamicTexture image,StopTicker ticker){
+            this.texture=texture;
+            this.image=image;
+            this.ticker=ticker;
+        }
+        ResourceLocation show(long now,long tick){
+            lastFrame=now;
+            if(ticker!=null)ticker.update(image,tick);
+            return texture;
+        }
     }
     private static final Map<Key,Cached> faces=new LinkedHashMap<>(64,.75f,true);
     private record Manual(List<BoardDesign.Row> platform,List<BoardDesign.Row> hall){}
@@ -62,28 +73,52 @@ final class BoardFaces {
         }
         if(panel>=0)rows=rows.subList(Math.min(rows.size(),panel*2),Math.min(rows.size(),panel*2+2));
         var level=Minecraft.getInstance().level;
-        boolean details=kind==BoardDesign.Kind.PLATFORM && level!=null && level.getGameTime()%240>=160;
+        long tick=level==null?0:level.getGameTime();
         if(feed.rows().isEmpty() && design.station().isEmpty() && design.manual().isEmpty() && !guide){
             var samples=kind==BoardDesign.Kind.PLATFORM?LED_SAMPLE:LCD_SAMPLE;
             rows=panel<0?samples:samples.subList(panel*2,panel*2+2);
         }
+        boolean stops=!guide && feed.notice().isBlank() && !rows.isEmpty() && !rows.getFirst().via().isBlank();
+        boolean details=!stops && kind==BoardDesign.Kind.PLATFORM && tick%240>=160;
         var key=new Key(panel,panel>=0?2:design.width(),kind,guide?(back?design.back():design.front()):List.of(),rows,feed.notice(),!guide&&en,details,design.displayFonts());
         long now=System.nanoTime();var cached=faces.get(key);
-        if(cached!=null){cached.lastFrame=now;return cached.texture;}
+        if(cached!=null)return cached.show(now,tick);
         int h=guide?64:kind==BoardDesign.Kind.CONCOURSE?149:38,w=guide?(int)Math.round((design.width()-.056)*64/.53):kind==BoardDesign.Kind.CONCOURSE?275:193;
         var img=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);var g=img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        if(guide)guide(g,key.tiles,w,h,pos);else if(kind==BoardDesign.Kind.CONCOURSE)lcd(g,key,w,h);else led(g,key,w,h);g.dispose();
-        if(kind==BoardDesign.Kind.PLATFORM){img=dotMatrix(img);w=img.getWidth();h=img.getHeight();}
-        var nativeImage=new NativeImage(w,h,false);
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++){int c=img.getRGB(x,y);nativeImage.setPixelRGBA(x,y,(c&0xff00ff00)|((c>>16)&255)|((c&255)<<16));}
-        var tm=Minecraft.getInstance().getTextureManager();var id=tm.register("omiya_board",new DynamicTexture(nativeImage));faces.put(key,new Cached(id,now));
+        if(guide)guide(g,key.tiles,w,h,pos);else if(kind==BoardDesign.Kind.CONCOURSE)lcd(g,key,w,h);else led(g,key,w,h);
+        boolean platform=kind==BoardDesign.Kind.PLATFORM;
+        var ticker=stops?new StopTicker(img,g,rows.getFirst().via(),key.fonts.get("notice"),platform,platform&&rows.size()>1):null;
+        g.dispose();
+        int scale=platform?3:1;
+        var nativeImage=new NativeImage(w*scale,h*scale,false);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)putCell(nativeImage,x,y,img.getRGB(x,y),platform);
+        var tm=Minecraft.getInstance().getTextureManager();
+        var image=new DynamicTexture(nativeImage);
+        cached=new Cached(tm.register("omiya_board",image),image,ticker);
+        faces.put(key,cached);
         var it=faces.values().iterator();
         while(faces.size()>64&&it.hasNext()){
             var old=it.next();if(now-old.lastFrame<TimeUnit.SECONDS.toNanos(2))break;
             tm.release(old.texture);it.remove();
         }
-        return id;
+        return cached.show(now,tick);
+    }
+    static void putCell(NativeImage image,int x,int y,int argb,boolean led){
+        int color=(argb&0xff00ff00)|((argb>>16)&255)|((argb&255)<<16);
+        if(!led){
+            image.setPixelRGBA(x,y,color);
+            return;
+        }
+        // Dim the rim of each 3x3 LED instead of losing a stroke when only its rim is sampled.
+        int rim=0xff000000 | ((color & 0x00fefefe) >>> 1);
+        int px=x*3,py=y*3;
+        for(int dy=0;dy<3;dy++){
+            int lit=dy==2?rim:color;
+            image.setPixelRGBA(px,py+dy,lit);
+            image.setPixelRGBA(px+1,py+dy,lit);
+            image.setPixelRGBA(px+2,py+dy,rim);
+        }
     }
     private static void text(Graphics2D g,String s,int x,int y,int width,int size,Color color,boolean bold,boolean light,String typeface){
         if(s.isEmpty()||width<2)return;
@@ -156,22 +191,14 @@ final class BoardFaces {
             String label=k.notice.isBlank()?(k.en?"No departures":"発車予定なし"):k.notice;
             g.setColor(new Color(20,22,20));g.fillRect(0,18,w,20);
             displayText(g,label,2,34,w-4,14,amber,k.fonts.get("notice"));
-        }else if(k.details || k.rows.size()==1){
+        }else if((k.details || k.rows.size()==1) && k.rows.getFirst().via().isBlank()){
             var first=k.rows.getFirst();
-            String info=first.via().isBlank()?first.platform()+(first.cars()>0?"  "+first.cars()+"両":""):"停車駅 "+first.via();
+            String info=first.platform()+(first.cars()>0?"  "+first.cars()+"両":"");
             if(!info.isBlank()){
                 g.setColor(new Color(20,22,20));g.fillRect(0,18,w,20);
                 displayText(g,info,2,34,w-4,14,amber,k.fonts.get("notice"));
             }
         }
-    }
-    static BufferedImage dotMatrix(BufferedImage cells){
-        int w=cells.getWidth(),h=cells.getHeight();var out=new BufferedImage(w*3,h*3,BufferedImage.TYPE_INT_RGB);
-        var g=out.createGraphics();g.setColor(new Color(15,17,16));g.fillRect(0,0,w*3,h*3);
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-            g.setColor(new Color(cells.getRGB(x,y)));g.fillRect(x*3,y*3,2,2);
-        }
-        g.dispose();return out;
     }
     private static void lcd(Graphics2D g,Key k,int w,int h){
         g.setColor(new Color(11,20,32));g.fillRect(0,0,w,h);
@@ -190,7 +217,6 @@ final class BoardFaces {
             displayText(g,k.en&&!r.english().isBlank()?r.english():r.destination(),91,y+33,120,20,Color.WHITE,k.fonts.get(k.en&&!r.english().isEmpty()?"english":"destination"));
             displayText(g,r.platform()+(r.cars()>0?" "+r.cars()+"両":""),215,y+27,45,14,Color.WHITE,k.fonts.get("platform"));
         }
-        String footer=k.notice.isBlank()&&!k.rows.isEmpty()?k.rows.getFirst().via():k.notice;
-        displayText(g,footer,9,h-7,w-18,15,new Color(223,228,213),k.fonts.get("notice"));
+        displayText(g,k.notice,9,h-7,w-18,15,new Color(223,228,213),k.fonts.get("notice"));
     }
 }

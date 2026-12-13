@@ -45,7 +45,8 @@ public record PassengerSign(String faceId, Names station, String code, String nu
     }
     private static Names names(JsonObject data,String fallback){
         var n=obj(data,"names");
-        return new Names(first(text(n,"local"),text(n,"zh"),fallback),text(n,"zh"),text(n,"kana"),text(n,"latin"));
+        return new Names(BoardFeed.stationLabel(first(text(n,"local"),text(n,"zh"),fallback)),
+            BoardFeed.stationLabel(text(n,"zh")),text(n,"kana"),text(n,"latin"));
     }
     private static End end(JsonObject face,String key){
         var end=obj(face,key);var vector=obj(obj(end,"geometry"),"outward");
