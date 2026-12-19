@@ -118,8 +118,14 @@ public final class BoardEntity extends BlockEntity {
         var at=net.minecraft.world.phys.Vec3.atLowerCornerOf(worldPosition).add(center.x,center.y,center.z);
         var visiting=new java.util.HashSet<java.util.UUID>();
         m.invert();boolean occupied=false;
-        for(var player:level.players()){
-            if(player.isSpectator()||player.distanceToSqr(at)>5)continue;
+        // The old path walked every player in the level for every gate. Query the small
+        // world-space envelope first, then retain the exact transformed-space test below.
+        // The envelope is deliberately wider than the 5-block distance guard so this
+        // optimization cannot omit a player at the edge of the existing sensor range.
+        var candidates=level.getEntitiesOfClass(net.minecraft.world.entity.player.Player.class,
+            new net.minecraft.world.phys.AABB(at,at).inflate(3), player -> !player.isSpectator()&&player.isAlive());
+        for(var player:candidates){
+            if(player.distanceToSqr(at)>5)continue;
             var loc=player.position().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(worldPosition));
             var point=m.transformPosition(loc.toVector3f());
             if(Math.abs(point.x)<.75 && Math.abs(point.z)<1.75 && Math.abs(point.y)<1.5){

@@ -165,6 +165,10 @@ public final class DoorServer {
                 }
             }
         }
+        // Reuse one obstruction list for all moving doors in this level tick. DoorMotion
+        // consumes it synchronously, so this removes the stream/map/toList allocation per
+        // door while keeping the per-tick anti-pinch query unchanged.
+        var obstructionBoxes=new ArrayList<AABB>();
         for(var g:data.groups.values()){
             if(g.suspended)continue;
             if(data.signalsDirty)control(level,data,g);
@@ -173,13 +177,16 @@ public final class DoorServer {
                 var model=DoorAssets.model(d.model);if(model==null||!d.motion.moving())continue;
                 var bounds=DoorCollision.bounds(d,model);
                 if(!level.hasChunksAt(BlockPos.containing(bounds.minX,bounds.minY,bounds.minZ),BlockPos.containing(bounds.maxX,bounds.maxY,bounds.maxZ)))continue;
-                List<AABB> boxes=List.of();long revision=d.motion.revision;
+                obstructionBoxes.clear();long revision=d.motion.revision;
                 if(!d.motion.open){
                     var entities=level.getEntities((net.minecraft.world.entity.Entity)null,bounds.inflate(.2),e->!e.isRemoved()&&!e.isSpectator()&&e.isAlive()
                         &&!(e instanceof net.minecraft.world.entity.item.ItemEntity)&&!(e instanceof net.minecraft.world.entity.ExperienceOrb));
-                    boxes=entities.stream().map(e->e.getBoundingBox().minmax(e.getBoundingBox().move(e.xo-e.getX(),e.yo-e.getY(),e.zo-e.getZ()))).toList();
+                    for(var entity:entities){
+                        var current=entity.getBoundingBox();
+                        obstructionBoxes.add(current.minmax(current.move(entity.xo-entity.getX(),entity.yo-entity.getY(),entity.zo-entity.getZ())));
+                    }
                 }
-                changed|=d.motion.advance(d,model,boxes);
+                changed|=d.motion.advance(d,model,obstructionBoxes);
                 if(d.motion.revision!=revision)data.motionChanged(g);
             }
             if(changed){data.setDirty();if(level.getGameTime()%4==0||g.doors.stream().noneMatch(d->d.motion.moving()))data.motionChanged(g);}

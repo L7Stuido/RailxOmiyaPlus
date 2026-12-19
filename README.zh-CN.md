@@ -1,5 +1,7 @@
 # RailxOmiyaPlus
 
+本页源码对应 SS43 1.0.16-astra0925.65。车辆字段、示例和跨模组调用可在[旺宫车辆接口索引](https://github.com/L7Stuido/OmiyaVehicle)查阅。自有代码采用 [GPL-3.0-only](LICENSE)，[许可范围与第三方声明](LICENSING.md)。
+
 [English](README.md) · [下载发布包](https://github.com/L7Stuido/RailxOmiyaPlus/releases/latest)
 
 RailxOmiyaPlus 是 Minecraft Java 版机械动力（Create）与 RailX 的铁路附属模组。它提供柔性轨道精调、可转辙的道岔，以及能沿曲线布置的站台和屏蔽门。

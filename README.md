@@ -1,5 +1,7 @@
 # RailxOmiyaPlus
 
+本页源码对应 SS43 1.0.16-astra0925.65。车辆字段、示例和跨模组调用可在[旺宫车辆接口索引](https://github.com/L7Stuido/OmiyaVehicle)查阅。自有代码采用 [GPL-3.0-only](LICENSE)，[许可范围与第三方声明](LICENSING.md)。
+
 [中文介绍](README.zh-CN.md) · [Download the add-on](https://github.com/L7Stuido/RailxOmiyaPlus/releases/latest)
 
 RailxOmiyaPlus is an add-on for RailX and Create on Minecraft Java Edition. It adds precise flexible-track adjustments, animated turnouts, and station platforms with working screen doors.
