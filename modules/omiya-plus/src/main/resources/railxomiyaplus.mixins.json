@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "com.omiyaplus.railx.mixin.OmiyaPlusMixinPlugin",
   "mixins": [
+    "ConsistGraphMixin",
     "platform.PlatformCollisionMixin",
     "platform.PlatformPlacementMixin",
     "lod.CopycatLodChunkMixin",

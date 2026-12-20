@@ -20,7 +20,15 @@ import java.util.List;
 final class FixtureArtwork {
     private record Key(String model,String slot,Fixture.Art art){}
     private static final Map<Key,ResourceLocation> cache=new LinkedHashMap<>(32,.75f,true);
-    static void clear(){var textures=Minecraft.getInstance().getTextureManager();cache.values().forEach(textures::release);cache.clear();fittedFaces.clear();clamped.clear();}
+    static void clear(){
+        if(!cache.isEmpty()){
+            var textures=Minecraft.getInstance().getTextureManager();
+            cache.values().forEach(textures::release);
+            cache.clear();
+        }
+        fittedFaces.clear();
+        clamped.clear();
+    }
     static ResourceLocation texture(String key,String slot){return ResourceLocation.fromNamespaceAndPath("railxomiyaplus","textures/fixture/"+key+"/"+slot+".png");}
     private static BufferedImage read(String key,String slot)throws IOException{
         try(var in=Minecraft.getInstance().getResourceManager().open(texture(key,slot))){return ImageIO.read(in);}

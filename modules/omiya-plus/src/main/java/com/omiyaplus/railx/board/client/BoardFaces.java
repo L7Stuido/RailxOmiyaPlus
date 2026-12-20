@@ -45,7 +45,14 @@ final class BoardFaces {
     private static final Map<BoardDesign,Manual> manual=new WeakHashMap<>();
     private static final Map<String,Long> pending=new HashMap<>();
     static Path folder(){return Minecraft.getInstance().gameDirectory.toPath().resolve("railxomiyaplus/signs");}
-    static void reset(){var tm=Minecraft.getInstance().getTextureManager();faces.values().forEach(c->tm.release(c.texture));faces.clear();pending.clear();manual.clear();FixtureArtwork.clear();}
+    static void reset(){
+        if(!faces.isEmpty()){
+            var tm=Minecraft.getInstance().getTextureManager();
+            faces.values().forEach(c->tm.release(c.texture));
+        }
+        faces.clear();pending.clear();manual.clear();FixtureArtwork.clear();
+        VehicleSignFonts.invalidate();
+    }
     static String importIcon(Path file,BlockPos pos)throws IOException{
         if(Files.size(file)>BoardNetwork.MAX_ICON)throw new IOException("PNG 最大 24 KiB");
         byte[] bytes=Files.readAllBytes(file); String hash=DoorAssets.hash(bytes);

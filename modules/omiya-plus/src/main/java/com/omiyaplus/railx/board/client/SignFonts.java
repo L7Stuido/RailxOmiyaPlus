@@ -2,6 +2,7 @@ package com.omiyaplus.railx.board.client;
 
 import com.omiyaplus.railx.board.Fixture.Lettering;
 import net.minecraft.client.Minecraft;
+import net.neoforged.fml.loading.FMLPaths;
 import java.awt.Font;
 import java.nio.charset.Charset;
 
@@ -20,13 +21,16 @@ final class SignFonts {
         for(Font font:java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts())add(font);
         for(String family : new String[]{"MS Gothic","MS Mincho"})
             if(available.containsKey(family))imported.add(family);
-        var dir=Minecraft.getInstance().gameDirectory.toPath().resolve("railxomiyaplus/fonts");
+        var dir=folder();
         if(java.nio.file.Files.isDirectory(dir))try(var paths=java.nio.file.Files.list(dir)){
-            for(var path:paths.filter(p->p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).matches(".*[.](ttf|otf|ttc)")).sorted().toList()){
+            for(var path:paths.filter(SignFonts::accepts).sorted().toList()){
                 try{registerLocal(Font.createFonts(path.toFile()));}
                 catch(Exception ex){com.mojang.logging.LogUtils.getLogger().warn("Could not read sign font {}",path.getFileName(),ex);}
             }
         }catch(java.io.IOException ex){com.mojang.logging.LogUtils.getLogger().warn("Could not list sign fonts",ex);}
+    }
+    private static java.nio.file.Path folder(){
+        return FMLPaths.GAMEDIR.get().resolve("railxomiyaplus/fonts");
     }
     static boolean accepts(java.nio.file.Path path){
         return path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).matches(".*[.](ttf|otf|ttc)");
@@ -36,9 +40,13 @@ final class SignFonts {
         for(Font font:fonts){add(font);imported.add(font.getFontName(java.util.Locale.ENGLISH));}
     }
     static String importFile(java.nio.file.Path file)throws Exception{
-        var fonts=Font.createFonts(file.toFile());
+        // AWT keeps File-backed fonts open for their lifetime on Windows.
+        Font[] fonts;
+        try(var input=java.nio.file.Files.newInputStream(file)){
+            fonts=Font.createFonts(input);
+        }
         for(Font font:fonts)com.omiyaplus.railx.board.BoardDesign.fontName(font.getFontName(java.util.Locale.ENGLISH));
-        var dir=Minecraft.getInstance().gameDirectory.toPath().resolve("railxomiyaplus/fonts");
+        var dir=folder();
         java.nio.file.Files.createDirectories(dir);
         var digest=java.security.MessageDigest.getInstance("SHA-256");
         try(var in=new java.security.DigestInputStream(java.nio.file.Files.newInputStream(file),digest)){in.transferTo(java.io.OutputStream.nullOutputStream());}
@@ -92,7 +100,10 @@ final class SignFonts {
         if(!text.isEmpty())layout(g,text,g.getFont()).draw(g,x,y);
     }
     static java.awt.font.TextLayout layout(java.awt.Graphics2D g,String text,Font font){
-        if(font.canDisplayUpTo(text)<0)return new java.awt.font.TextLayout(text,font,g.getFontRenderContext());
+        return layout(g.getFontRenderContext(),text,font);
+    }
+    static java.awt.font.TextLayout layout(java.awt.font.FontRenderContext context,String text,Font font){
+        if(font.canDisplayUpTo(text)<0)return new java.awt.font.TextLayout(text,font,context);
         java.text.AttributedString run=new java.text.AttributedString(text);
         run.addAttribute(java.awt.font.TextAttribute.FONT,font);
         var fallback=new Font("Dialog",font.getStyle(),1).deriveFont(font.getSize2D());
@@ -103,6 +114,6 @@ final class SignFonts {
             }
             i=end;
         }
-        return new java.awt.font.TextLayout(run.getIterator(),g.getFontRenderContext());
+        return new java.awt.font.TextLayout(run.getIterator(),context);
     }
 }
