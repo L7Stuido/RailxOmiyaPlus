@@ -16,6 +16,46 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EscalatorHandrailTest {
+    @Test void movingTreadsMeetBothCombsWithoutPassingThroughThem() {
+        var start = new Vec3(15032.53, 60.25, -2076.5);
+        for (double grade : new double[]{.10, .25, .5, .79, .8}) {
+            for (double run : new double[]{1.5, 3.74, 5.99, 15, 63}) {
+                var end = start.add(.6 * run, grade * run, .8 * run);
+                var span = new StationSpan(StationSpan.Kind.ESCALATOR, BlockPos.containing(start),
+                        start, end, start.lerp(end, 1d/3), start.lerp(end, 2d/3), "", false,
+                        .625, -12, BlockPos.containing(start), BlockPos.containing(end), 15);
+                int count = span.modules();
+                var first = new StationRenderer.Part(span, null, span.asset(), 0, count, start, span.at(1d/count));
+                var last = new StationRenderer.Part(span, null, span.asset(), count-1, count, span.at(1-1d/count), end);
+                for (float side : new float[]{-.625f, .625f}) {
+                    var lower = StationRenderer.point(first, new Vector3f(side, 0, 0), "lower_landing", null);
+                    var upper = StationRenderer.point(last, new Vector3f(side, 2, 4), "upper_landing", null);
+                    for (int frame=0; frame<=32; frame++) {
+                        double phase = frame/32d;
+                        var low = StationRenderer.Tread.LOWER;
+                        var high = StationRenderer.Tread.UPPER;
+                        var belt = StationRenderer.Tread.RUN;
+                        var seam = moved(first, low, side, .25f, .5f, phase);
+                        assertEquals(0, lower.distanceTo(moved(first, low, side, 0, 0, phase)), 1e-5);
+                        assertEquals(0, upper.distanceTo(moved(last, high, side, 2, 4, phase)), 1e-5);
+                        assertEquals(0, seam.distanceTo(moved(first, belt, side, .25f, .5f, phase)), 1e-5);
+                        assertEquals(0, moved(last, belt, side, 2, 4, phase)
+                                .distanceTo(moved(last, high, side, 1.75f, 3.5f, phase)), 1e-5);
+                        assertEquals(phase * run / (8 * count), seam.subtract(lower).dot(span.along()), 1e-5);
+                    }
+                }
+            }
+        }
+    }
+
+    private static Vec3 moved(StationRenderer.Part p, StationRenderer.Tread part, float x, float y, float z, double phase) {
+        var origin = Vec3.atLowerCornerOf(BlockPos.containing(p.start()));
+        var world = StationRenderer.point(p, new Vector3f(x, y, z), "steps", null);
+        var matrix = StationRenderer.treadTransform(p.span(), part, origin, phase);
+        var local = matrix.transformPosition(world.subtract(origin).toVector3f());
+        return origin.add(local.x, local.y, local.z);
+    }
+
     @Test void meshRingsMeetBothLandingsAndEachOtherAtEveryGrade() throws Exception {
         assertNotNull(com.omiyaplus.railx.station.StationModels.builtin("station:escalator"));
         try(var stream=getClass().getResourceAsStream("/assets/railxomiyaplus/station/jp_station_escalator.bbmodel")){

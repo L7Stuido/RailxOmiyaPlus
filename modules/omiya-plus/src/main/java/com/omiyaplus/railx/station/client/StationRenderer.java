@@ -32,7 +32,9 @@ public final class StationRenderer {
             this(span,deck,id,i,count,start,end,true,true);
         }
     }
-    private record Surface(ResourceLocation texture,boolean glass,boolean lamp,StationSpan belt){}
+    private static final double FINISH = 1d/32;
+    enum Tread { RUN, LOWER, UPPER }
+    private record Surface(ResourceLocation texture,boolean glass,boolean lamp,StationSpan belt,Tread tread){}
     private record Batch(Surface surface,VertexBuffer buffer,int vertices){}
     private record Definition(Map<DoorRenderer.Key,List<float[]>> faces,Matrix4f[] pose,DoorModel model){}
     private static final Map<String,CompletableFuture<Definition>> defs=new HashMap<>();
@@ -167,16 +169,18 @@ public final class StationRenderer {
         }
         double run=p.start.distanceTo(new Vec3(p.end.x,p.start.y,p.end.z));
         double rise=p.end.y-p.start.y;
-        double cross=s.crossRise(v.x,(p.i+v.z/4)/p.count);
+        double progress=(p.i+t)/p.count;
+        boolean fitted=s.kind()==StationSpan.Kind.ESCALATOR && s.model().isEmpty();
+        // Linear edge elevations allow the moving steps to share one shear transform.
+        double cross=fitted ? net.minecraft.util.Mth.lerp(Math.clamp(progress,0,1),s.crossRise(v.x,0),s.crossRise(v.x,1))
+                : s.crossRise(v.x,progress);
         // Lift the landing finish above the support block, including on imported models.
-        double finish=1d/32;
-        if(group.equals("lower_landing"))return p.start.add(u.scale(v.z)).add(right.scale(v.x)).add(0,v.y+cross+finish,0);
-        if(group.equals("upper_landing"))return p.end.add(u.scale(v.z-4)).add(right.scale(v.x)).add(0,v.y-2+cross+finish,0);
+        if(group.equals("lower_landing"))return p.start.add(u.scale(v.z)).add(right.scale(v.x)).add(0,v.y+cross+FINISH,0);
+        if(group.equals("upper_landing"))return p.end.add(u.scale(v.z-4)).add(right.scale(v.x)).add(0,v.y-2+cross+FINISH,0);
         // Keep the fitted cross section of the built-in balustrade at its installed height.
         // The reference flight rises 2 blocks over 4. Moving treads still meet the real step pitch.
-        double y=s.kind()==StationSpan.Kind.ESCALATOR&&s.model().isEmpty()&&!group.equals("steps")
-            ? t*rise+(v.y-2*t)+finish
-            : v.y*rise/2;
+        double y=v.y*rise/2;
+        if(fitted) y=FINISH+(group.equals("steps") ? y : t*rise+(v.y-2*t));
         return p.start.add(u.scale(t*run)).add(right.scale(v.x)).add(0,y+cross,0);
     }
     private record Samples(int base,int underside,int exterior){}
@@ -226,34 +230,83 @@ public final class StationRenderer {
     private static Map<Surface,it.unimi.dsi.fastutil.floats.FloatArrayList> vertices(List<Input> inputs,Vec3 origin,boolean far){
         var buffers=new LinkedHashMap<Surface,it.unimi.dsi.fastutil.floats.FloatArrayList>();
         for(var input:inputs){
-                var p=input.part;var def=input.definition;var images=input.images;
-                for(var e:def.faces.entrySet()){
-                    var k=e.getKey();String g=group(def,k.bone());
-                    if(p.span!=null && p.span.kind().railing() && ((g.equals("start_post") && !p.startPost)
-                        || (g.equals("end_post") && !p.endPost)))continue;
-                    if(g.equals("lower_landing")&&p.i!=0 || g.equals("upper_landing")&&p.i+1!=p.count)continue;
-                    if(far&&!k.glow()&&(g.equals("lighting")||g.equals("services")))continue;
-                    var belt=!far&&p.span!=null&&p.span.kind()==StationSpan.Kind.ESCALATOR&&g.equals("steps")?p.span:null;
-                    var material=new Surface(images.get(k.texture()),k.translucent(),k.glow(),belt);
-                    var sink=buffers.computeIfAbsent(material,unused->new it.unimi.dsi.fastutil.floats.FloatArrayList());
-                    var vertices=e.getValue();
-                    Vec3[] quad=new Vec3[4];for(int i=0;i<vertices.size();i+=4){
-                        for(int j=0;j<4;j++){var v=vertices.get(i+j);quad[j]=point(p,def.pose[k.bone()].transformPosition(new Vector3f(v[0],v[1],v[2])),g,def.model.closedBounds).subtract(origin);}
-                        var cross=quad[1].subtract(quad[0]).cross(quad[2].subtract(quad[0]));
-                        if(far&&!k.glow()&&cross.lengthSqr()<.0025)continue;
-                        Vec3 n=cross.normalize();
-                        double localHeight=(quad[0].y+quad[2].y)*.5+origin.y-(p.start.y+p.end.y)*.5;
-                        boolean canopy=p.span!=null&&p.span.kind()==StationSpan.Kind.CANOPY;
-                        int light=input.light.base;
-                        if(canopy&&localHeight>def.model.closedBounds.maxY*.45)
-                            light=n.y>.25&&localHeight>def.model.closedBounds.maxY-.5?input.light.exterior:input.light.underside;
-                        if(k.glow())light=LightTexture.FULL_BRIGHT;
-                        for(int j=0;j<4;j++){var q=quad[j];var v=vertices.get(i+j);
-                            sink.add((float)q.x);sink.add((float)q.y);sink.add((float)q.z);sink.add(v[3]);sink.add(v[4]);sink.add((float)n.x);sink.add((float)n.y);sink.add((float)n.z);sink.add(light);}
-                    }
+            var p=input.part;var def=input.definition;var images=input.images;
+            for(var e:def.faces.entrySet()){
+                var k=e.getKey();String g=group(def,k.bone());
+                if(p.span!=null && p.span.kind().railing() && ((g.equals("start_post") && !p.startPost)
+                    || (g.equals("end_post") && !p.endPost)))continue;
+                if(g.equals("lower_landing")&&p.i!=0 || g.equals("upper_landing")&&p.i+1!=p.count)continue;
+                if(far&&!k.glow()&&(g.equals("lighting")||g.equals("services")))continue;
+                var belt=!far&&p.span!=null&&p.span.kind()==StationSpan.Kind.ESCALATOR&&g.equals("steps")?p.span:null;
+                boolean comb=belt!=null && belt.model().isEmpty()
+                        && "comb_tread".equals(def.model.groupNames.get(def.model.bones.get(k.bone()).id()));
+                Tread tread=comb && p.i==0 ? Tread.LOWER : Tread.RUN;
+                var material=new Surface(images.get(k.texture()),k.translucent(),k.glow(),belt,tread);
+                if(comb && p.i+1==p.count){
+                    // One extra tread emerges at the exit as the first one retracts.
+                    var exit=new Surface(material.texture,false,false,belt,Tread.UPPER);
+                    append(buffers,input,origin,exit,k,e.getValue(),g,far);
                 }
+                append(buffers,input,origin,material,k,e.getValue(),g,far);
             }
+        }
         return buffers;
+    }
+    private static void append(Map<Surface,it.unimi.dsi.fastutil.floats.FloatArrayList> buffers,
+                               Input input,Vec3 origin,Surface material,DoorRenderer.Key k,
+                               List<float[]> vertices,String g,boolean far){
+        var p=input.part;
+        var def=input.definition;
+        boolean simplify=far && !k.glow() && !(p.span!=null && p.span.kind()==StationSpan.Kind.ESCALATOR && p.span.model().isEmpty());
+        var sink=buffers.computeIfAbsent(material,unused->new it.unimi.dsi.fastutil.floats.FloatArrayList());
+        Vec3[] quad=new Vec3[4];for(int i=0;i<vertices.size();i+=4){
+            for(int j=0;j<4;j++){
+                var v=vertices.get(i+j);
+                var local=def.pose[k.bone()].transformPosition(new Vector3f(v[0],v[1],v[2]));
+                if(material.tread==Tread.UPPER)local.add(0,1.75f,3.5f);
+                quad[j]=point(p,local,g,def.model.closedBounds).subtract(origin);
+            }
+            var cross=quad[1].subtract(quad[0]).cross(quad[2].subtract(quad[0]));
+            if(simplify && cross.lengthSqr()<.0025)continue;
+            Vec3 n=cross.normalize();
+            double localHeight=(quad[0].y+quad[2].y)*.5+origin.y-(p.start.y+p.end.y)*.5;
+            boolean canopy=p.span!=null&&p.span.kind()==StationSpan.Kind.CANOPY;
+            int light=input.light.base;
+            if(canopy&&localHeight>def.model.closedBounds.maxY*.45)
+                light=n.y>.25&&localHeight>def.model.closedBounds.maxY-.5?input.light.exterior:input.light.underside;
+            if(k.glow())light=LightTexture.FULL_BRIGHT;
+            for(int j=0;j<4;j++){var q=quad[j];var v=vertices.get(i+j);
+                sink.add((float)q.x);sink.add((float)q.y);sink.add((float)q.z);sink.add(v[3]);sink.add(v[4]);sink.add((float)n.x);sink.add((float)n.y);sink.add((float)n.z);sink.add(light);}
+        }
+    }
+    // Each cycle leaves one pitch split between two end pieces. Scale only along
+    // the run and rise about the comb line, keeping the full width and crossfall.
+    static Matrix4f treadTransform(StationSpan span,Tread part,Vec3 origin,double phase) {
+        Vec3 axis=span.along();
+        double rightX=axis.z, rightZ=-axis.x;
+        double scale=1, shear=0;
+        Vec3 offset;
+        if(part==Tread.RUN){
+            double dt=(phase-1)/(span.modules()*8);
+            offset=span.b().subtract(span.a()).scale(dt);
+            shear=(span.crossRise(1,1)-span.crossRise(1,0))*dt;
+            // Vertex buffers use section coordinates. Measure lateral distance
+            // from the belt centreline even when a flight crosses sections.
+            double lateral=(span.a().x-origin.x)*rightX+(span.a().z-origin.z)*rightZ;
+            offset=offset.add(0,-shear*lateral,0);
+        }else{
+            boolean lower=part==Tread.LOWER;
+            scale=lower?phase:1-phase;
+            shear=(1-scale)*span.crossRise(1,lower?0:1);
+            offset=(lower?span.a():span.b()).add(0,FINISH,0).subtract(origin);
+        }
+        double keep=1-scale;
+        Matrix4f transform=new Matrix4f().translation((float)offset.x,(float)offset.y,(float)offset.z);
+        transform.m00((float)(scale+keep*rightX*rightX)).m02((float)(keep*rightX*rightZ))
+                .m20((float)(keep*rightX*rightZ)).m22((float)(scale+keep*rightZ*rightZ))
+                .m01((float)(shear*rightX)).m11((float)scale).m21((float)(shear*rightZ));
+        if(part!=Tread.RUN)transform.translate((float)-offset.x,(float)-offset.y,(float)-offset.z);
+        return transform;
     }
     @SubscribeEvent public static void render(RenderLevelStageEvent e){
         if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)return;
@@ -295,12 +348,21 @@ public final class StationRenderer {
                     try{
                         if(b.surface.lamp&&!translucent)RenderSystem.depthMask(true);
                         var matrix=view;var belt=b.surface.belt;
-                        if(belt!=null&&!belt.powered(mc.level)){
+                        if(belt!=null){
                             double pitch=belt.run()/(belt.modules()*8),grade=(belt.b().y-belt.a().y)/belt.run();
                             double t=(tick+partial)*.05/Math.sqrt(1+grade*grade)/pitch;
-                            double shift=((t-Math.floor(t))-.5)*pitch*(belt.reverse()?-1:1);
-                            Vec3 move=belt.along().scale(shift).add(0,shift*grade,0);
-                            matrix=new Matrix4f(view).translate((float)move.x,(float)move.y,(float)move.z);
+                            double phase=t-Math.floor(t);
+                            boolean stopped=belt.powered(mc.level);
+                            if(belt.model().isEmpty()){
+                                if(belt.reverse())phase=1-phase;
+                                if(stopped)phase=1;
+                                if((phase==1&&b.surface.tread==Tread.UPPER)||(phase==0&&b.surface.tread==Tread.LOWER))continue;
+                                matrix=new Matrix4f(view).mul(treadTransform(belt,b.surface.tread,s.origin,phase));
+                            }else if(!stopped){
+                                double shift=(phase-.5)*pitch*(belt.reverse()?-1:1);
+                                Vec3 move=belt.along().scale(shift).add(0,shift*grade,0);
+                                matrix=new Matrix4f(view).translate((float)move.x,(float)move.y,(float)move.z);
+                            }
                         }
                         b.buffer.bind();b.buffer.drawWithShader(matrix,projection,RenderSystem.getShader());if(!shadow){draws++;verts+=b.vertices;}
                     }finally{type.clearRenderState();}
