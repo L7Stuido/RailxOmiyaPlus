@@ -1,4 +1,6 @@
 {
+  "railxomiyaplus.track.rotation_too_long": "Rotation would make a connected track curve longer than 1000 blocks. Adjust the direction or split the curve.",
+  "create.track.railxomiyaplus.curve_too_long": "This track curve exceeds 1000 blocks in length. Place it in shorter sections.",
   "itemGroup.railxomiyaplus.station_equipment": "Omiya Station Equipment",
   "item.railxomiyaplus.station_equipment_icon": "Omiya Station Equipment Icon",
   "item.railxomiyaplus.station_tube_rail": "Tubular Platform Railing",

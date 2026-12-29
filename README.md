@@ -1,6 +1,6 @@
 # RailxOmiyaPlus
 
-本页源码对应 SS43 1.0.16-astra0925.65。车辆字段、示例和跨模组调用可在[旺宫车辆接口索引](https://github.com/L7Stuido/OmiyaVehicle)查阅。自有代码采用 [GPL-3.0-only](LICENSE)，[许可范围与第三方声明](LICENSING.md)。
+This source corresponds to the [SS43 1.0.16-astra0925.71 pre-release](https://github.com/L7Stuido/RailxOmiyaPlus/releases/tag/v1.0.16-astra0925.71). The [Omiya vehicle API index](https://github.com/L7Stuido/OmiyaVehicle) covers vehicle fields, examples and cross-mod calls. Original code is licensed under [GPL-3.0-only](LICENSE). See the [licensing and third-party notices](LICENSING.md).
 
 [中文介绍](README.zh-CN.md) · [Download the add-on](https://github.com/L7Stuido/RailxOmiyaPlus/releases/latest)
 

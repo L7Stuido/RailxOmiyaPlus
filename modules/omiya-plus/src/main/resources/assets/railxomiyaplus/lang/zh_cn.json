@@ -1,4 +1,6 @@
 {
+  "railxomiyaplus.track.rotation_too_long": "无法旋转：旋转后有单条曲轨的实际长度超过 1000 格。请调整方向或分段铺设。",
+  "create.track.railxomiyaplus.curve_too_long": "无法铺设：单条曲轨的实际长度超过 1000 格，请分段铺设。",
   "itemGroup.railxomiyaplus.station_equipment": "旺宫车站设备",
   "item.railxomiyaplus.station_equipment_icon": "旺宫车站设备图标",
   "item.railxomiyaplus.station_tube_rail": "三横管站台栏杆",
